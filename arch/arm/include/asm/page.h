@@ -160,9 +160,9 @@ typedef struct page *pgtable_t;
 extern int pfn_valid(unsigned long);
 #endif
 
-#include <asm/memory.h>
-
 #endif /* !__ASSEMBLY__ */
+
+#include <asm/memory.h>
 
 #define VM_DATA_DEFAULT_FLAGS	VM_DATA_FLAGS_TSK_EXEC
 
