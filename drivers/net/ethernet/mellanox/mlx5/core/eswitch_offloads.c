@@ -3048,6 +3048,7 @@ err_out:
 
 void mlx5_esw_offloads_devcom_init(struct mlx5_eswitch *esw, u64 key)
 {
+	struct mlx5_devcom_comp_dev *devcom;
 	int i;
 
 	for (i = 0; i < MLX5_MAX_PORTS; i++)
@@ -3063,14 +3064,13 @@ void mlx5_esw_offloads_devcom_init(struct mlx5_eswitch *esw, u64 key)
 
 	xa_init(&esw->paired);
 	esw->num_peers = 0;
-	esw->devcom = mlx5_devcom_register_component(esw->dev->priv.devc,
-						     MLX5_DEVCOM_ESW_OFFLOADS,
-						     key,
-						     mlx5_esw_offloads_devcom_event,
-						     esw);
-	if (IS_ERR_OR_NULL(esw->devcom))
+	devcom = mlx5_devcom_register_component(esw->dev->priv.devc,
+						MLX5_DEVCOM_ESW_OFFLOADS, key,
+						mlx5_esw_offloads_devcom_event, esw);
+	if (IS_ERR_OR_NULL(devcom))
 		return;
 
+	esw->devcom = devcom;
 	mlx5_devcom_send_event(esw->devcom,
 			       ESW_OFFLOADS_DEVCOM_PAIR,
 			       ESW_OFFLOADS_DEVCOM_UNPAIR,
