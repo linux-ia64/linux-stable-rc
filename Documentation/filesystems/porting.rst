@@ -1141,3 +1141,8 @@ pointer are gone.
 
 set_blocksize() takes opened struct file instead of struct block_device now
 and it *must* be opened exclusive.
+
+---
+
+** mandatory **
+invalidate_inodes() is gone use evict_inodes() instead.
