@@ -3928,8 +3928,13 @@ static void tegra_xudc_remove(struct platform_device *pdev)
 						&xudc->vbus_nb);
 	}
 
-	cancel_delayed_work_sync(&xudc->plc_reset_work);
+	/* The role switch may wait for a disconnect IRQ. */
 	cancel_work_sync(&xudc->usb_role_sw_work);
+
+	/* Stop the IRQ handler from requeueing either reset work item. */
+	devm_free_irq(&pdev->dev, xudc->irq, xudc);
+	cancel_delayed_work_sync(&xudc->port_reset_war_work);
+	cancel_delayed_work_sync(&xudc->plc_reset_work);
 
 	usb_del_gadget_udc(&xudc->gadget);
 
