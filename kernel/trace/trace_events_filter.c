@@ -2295,9 +2295,10 @@ static int ftrace_function_set_filter(struct perf_event *event,
 int ftrace_profile_set_filter(struct perf_event *event, int event_id,
 			      char *filter_str)
 {
-	int err;
+	int i, err;
 	struct event_filter *filter = NULL;
 	struct trace_event_call *call;
+	struct prog_entry *prog;
 
 	mutex_lock(&event_mutex);
 
@@ -2314,6 +2315,25 @@ int ftrace_profile_set_filter(struct perf_event *event, int event_id,
 	err = create_filter(NULL, call, filter_str, false, &filter);
 	if (err)
 		goto free_filter;
+
+	prog = rcu_dereference_protected(filter->prog,
+					 lockdep_is_held(&event_mutex));
+	for (i = 0; prog[i].pred; i++) {
+		if (prog[i].pred->fn_num != FILTER_PRED_FN_PCHAR)
+			continue;
+
+		/*
+		 * Even a counting filter can reveal kernel string data.
+		 * Require the same access as raw kernel tracepoints.
+		 */
+		err = perf_allow_kernel(&event->attr);
+		if (err)
+			goto free_filter;
+		err = perf_allow_tracepoint(&event->attr);
+		if (err)
+			goto free_filter;
+		break;
+	}
 
 	if (ftrace_event_is_function(call))
 		err = ftrace_function_set_filter(event, filter);
