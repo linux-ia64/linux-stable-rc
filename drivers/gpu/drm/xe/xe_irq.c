@@ -674,11 +674,10 @@ static void irq_uninstall(void *arg)
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	int irq;
 
-	if (!xe->irq.enabled)
-		return;
-
-	xe->irq.enabled = false;
-	xe_irq_reset(xe);
+	if (xe->irq.enabled) {
+		xe->irq.enabled = false;
+		xe_irq_reset(xe);
+	}
 
 	irq = pci_irq_vector(pdev, 0);
 	free_irq(irq, xe);
