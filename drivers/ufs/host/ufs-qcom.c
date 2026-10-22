@@ -1787,7 +1787,9 @@ static void ufs_qcom_write_msi_msg(struct msi_desc *desc, struct msi_msg *msg)
 {
 	struct device *dev = msi_desc_to_dev(desc);
 	struct ufs_hba *hba = dev_get_drvdata(dev);
+	struct ufs_qcom_host *host = ufshcd_get_variant(hba);
 
+	host->esi_msg = *msg;
 	ufshcd_mcq_config_esi(hba, msg);
 }
 
@@ -1812,8 +1814,10 @@ static int ufs_qcom_config_esi(struct ufs_hba *hba)
 	struct msi_desc *failed_desc = NULL;
 	int nr_irqs, ret;
 
-	if (host->esi_enabled)
-		return 0;
+	if (host->esi_enabled) {
+		ufshcd_mcq_config_esi(hba, &host->esi_msg);
+		goto enable;
+	}
 
 	/*
 	 * 1. We only handle CQs as of now.
@@ -1824,7 +1828,7 @@ static int ufs_qcom_config_esi(struct ufs_hba *hba)
 					     ufs_qcom_write_msi_msg);
 	if (ret) {
 		dev_err(hba->dev, "Failed to request Platform MSI %d\n", ret);
-		goto out;
+		return ret;
 	}
 
 	msi_lock_descs(hba->dev);
@@ -1851,21 +1855,20 @@ static int ufs_qcom_config_esi(struct ufs_hba *hba)
 		}
 		msi_unlock_descs(hba->dev);
 		platform_msi_domain_free_irqs(hba->dev);
-	} else {
-		if (host->hw_ver.major == 6 && host->hw_ver.minor == 0 &&
-		    host->hw_ver.step == 0) {
-			ufshcd_writel(hba,
-				      ufshcd_readl(hba, REG_UFS_CFG3) | 0x1F000,
-				      REG_UFS_CFG3);
-		}
-		ufshcd_mcq_enable_esi(hba);
+		return ret;
 	}
 
-out:
-	if (!ret)
-		host->esi_enabled = true;
+	host->esi_enabled = true;
 
-	return ret;
+enable:
+	if (host->hw_ver.major == 6 && host->hw_ver.minor == 0 &&
+	    host->hw_ver.step == 0) {
+		ufshcd_writel(hba,
+			      ufshcd_readl(hba, REG_UFS_CFG3) | 0x1F000,
+			      REG_UFS_CFG3);
+	}
+	ufshcd_mcq_enable_esi(hba);
+	return 0;
 }
 
 /*

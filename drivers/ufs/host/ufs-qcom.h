@@ -5,6 +5,7 @@
 #ifndef UFS_QCOM_H_
 #define UFS_QCOM_H_
 
+#include <linux/msi.h>
 #include <linux/reset-controller.h>
 #include <linux/reset.h>
 #include <soc/qcom/ice.h>
@@ -230,6 +231,7 @@ struct ufs_qcom_host {
 	u32 hs_gear;
 
 	bool esi_enabled;
+	struct msi_msg esi_msg;
 };
 
 static inline u32
