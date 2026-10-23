@@ -250,7 +250,8 @@ register_shm_helper(struct tee_context *ctx, unsigned long addr,
 	shm->offset = addr - start;
 	shm->size = length;
 	num_pages = (roundup(addr + length, PAGE_SIZE) - start) / PAGE_SIZE;
-	shm->pages = kcalloc(num_pages, sizeof(*shm->pages), GFP_KERNEL);
+	shm->pages = kcalloc(num_pages, sizeof(*shm->pages),
+			     GFP_KERNEL | __GFP_NOWARN);
 	if (!shm->pages) {
 		ret = ERR_PTR(-ENOMEM);
 		goto err_free_shm;
