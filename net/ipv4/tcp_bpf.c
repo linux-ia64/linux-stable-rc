@@ -109,6 +109,22 @@ static int tcp_bpf_push(struct sock *sk, struct sk_msg *msg, u32 apply_bytes,
 
 		tcp_rate_check_app_limited(sk);
 retry:
+		/* Only a redirect sends data which is not charged to sk.
+		 * Before accept() and after close() the target has no
+		 * struct socket or wait queue. The sender holds no file
+		 * reference, so the target can be closed whenever
+		 * tcp_sendmsg_locked() sleeps. Recheck on each retry and
+		 * never wait for a connect.
+		 */
+		if (!uncharge) {
+			bool connecting = (1 << sk->sk_state) &
+					  (TCPF_SYN_SENT | TCPF_SYN_RECV);
+
+			if (unlikely(!sk->sk_socket ||
+				     (connecting && !tcp_passive_fastopen(sk))))
+				return sock_flag(sk, SOCK_DEAD) ? -EPIPE : -EINVAL;
+		}
+
 		msghdr.msg_flags = flags | MSG_SPLICE_PAGES;
 		has_tx_ulp = tls_sw_has_ctx_tx(sk);
 		if (has_tx_ulp)
@@ -537,7 +553,7 @@ static int tcp_bpf_sendmsg(struct sock *sk, struct msghdr *msg, size_t size)
 	int flags;
 
 	/* Don't let internal sendpage flags through */
-	flags = (msg->msg_flags & ~MSG_SENDPAGE_DECRYPTED);
+	flags = (msg->msg_flags & ~(MSG_SENDPAGE_DECRYPTED | MSG_FASTOPEN));
 	flags |= MSG_NO_SHARED_FRAGS;
 
 	psock = sk_psock_get(sk);
