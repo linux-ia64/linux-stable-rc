@@ -612,6 +612,34 @@ int ufshcd_mcq_sq_cleanup(struct ufs_hba *hba, int task_tag)
 			 __func__, id,
 			 FIELD_GET(SQ_ICU_ERR_CODE_MASK, readl(reg)));
 
+	/*
+	 * For device management commands, there is no order guaranteed between
+	 * OCS update and CUS update, which is why we need to wait here. SCSI
+	 * commands are excluded because the OCS in their UTRD is not updated
+	 * from the CQE.
+	 */
+	if (!err && task_tag == hba->reserved_slot) {
+		enum utp_ocs ocs;
+
+		/*
+		 * Reap the CQ without waiting for an interrupt. If the interrupt
+		 * handler reaps the CQE, cq_lock ensures that complete() has
+		 * finished by the time we see the updated OCS.
+		 */
+		err = poll_timeout_us({
+			ufshcd_mcq_poll_cqe_lock(hba, hwq);
+			guard(spinlock_irqsave)(&hwq->cq_lock);
+			ocs = lrbp->utr_descriptor_ptr->header.ocs;
+		}, ocs != OCS_INVALID_COMMAND_STATUS, 20, MCQ_POLL_US, false);
+		if (err) {
+			dev_err(hba->dev, "%s: OCS not updated. hwq=%d, tag=%d err=%d\n",
+				__func__, id, task_tag, err);
+		} else {
+			/* Consume the late completion before reusing the tag. */
+			try_wait_for_completion(&hba->dev_cmd.complete);
+		}
+	}
+
 	if (ufshcd_mcq_sq_start(hba, hwq))
 		err = -ETIMEDOUT;
 
