@@ -5253,8 +5253,11 @@ int set_tracer_flag(struct trace_array *tr, unsigned int mask, int enabled)
 		}
 	}
 
-	if (mask == TRACE_ITER_COPY_MARKER)
-		update_marker_trace(tr, enabled);
+	if (mask == TRACE_ITER_COPY_MARKER) {
+		/* Writers of the top level trace_marker may still be on this instance */
+		if (update_marker_trace(tr, enabled) && !enabled)
+			synchronize_rcu();
+	}
 
 	if (enabled)
 		tr->trace_flags |= mask;
