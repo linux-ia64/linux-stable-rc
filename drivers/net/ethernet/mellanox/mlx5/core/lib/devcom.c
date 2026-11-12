@@ -281,7 +281,7 @@ void *mlx5_devcom_get_peer_data_rcu(struct mlx5_devcom *devcom, enum mlx5_devcom
 	if (!READ_ONCE(comp->paired))
 		return NULL;
 
-	return rcu_dereference(comp->device[i].data);
+	return rcu_dereference_check(comp->device[i].data, lockdep_is_held(&comp->sem));
 }
 
 void mlx5_devcom_release_peer_data(struct mlx5_devcom *devcom,
@@ -290,4 +290,20 @@ void mlx5_devcom_release_peer_data(struct mlx5_devcom *devcom,
 	struct mlx5_devcom_component *comp = &devcom->priv->components[id];
 
 	up_read(&comp->sem);
+}
+
+void mlx5_devcom_comp_read_lock(struct mlx5_devcom *devcom,
+				enum mlx5_devcom_components id)
+{
+	if (IS_ERR_OR_NULL(devcom))
+		return;
+	down_read(&devcom->priv->components[id].sem);
+}
+
+void mlx5_devcom_comp_read_unlock(struct mlx5_devcom *devcom,
+				  enum mlx5_devcom_components id)
+{
+	if (IS_ERR_OR_NULL(devcom))
+		return;
+	up_read(&devcom->priv->components[id].sem);
 }

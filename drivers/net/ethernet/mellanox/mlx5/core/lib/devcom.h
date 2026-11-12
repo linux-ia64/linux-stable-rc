@@ -45,5 +45,10 @@ void *mlx5_devcom_get_peer_data_rcu(struct mlx5_devcom *devcom, enum mlx5_devcom
 void mlx5_devcom_release_peer_data(struct mlx5_devcom *devcom,
 				   enum mlx5_devcom_components id);
 
+void mlx5_devcom_comp_read_lock(struct mlx5_devcom *devcom,
+				enum mlx5_devcom_components id);
+void mlx5_devcom_comp_read_unlock(struct mlx5_devcom *devcom,
+				  enum mlx5_devcom_components id);
+
 #endif
 
