@@ -30,15 +30,20 @@ static void hci_cmd_sync_complete(struct hci_dev *hdev, u8 result, u16 opcode,
 	hdev->req_result = result;
 	WRITE_ONCE(hdev->req_status, HCI_REQ_DONE);
 
-	if (skb) {
-		struct sock *sk = hci_skb_sk(skb);
+	/* Drop the sk reference hci_cmd_sync_alloc() took on the command.
+	 * The response skb doesn't carry it.
+	 */
+	if (hdev->sent_cmd) {
+		struct sock *sk = hci_skb_sk(hdev->sent_cmd);
 
-		/* Drop sk reference if set */
-		if (sk)
+		if (sk) {
+			hci_skb_sk(hdev->sent_cmd) = NULL;
 			sock_put(sk);
-
-		hdev->req_skb = skb_get(skb);
+		}
 	}
+
+	if (skb)
+		hdev->req_skb = skb_get(skb);
 
 	wake_up_interruptible(&hdev->req_wait_q);
 }
