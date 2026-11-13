@@ -22,9 +22,9 @@
 #include "object.h"
 
 /*
- * All access rights that are denied by default whether they are handled or not
- * by a ruleset/layer.  This must be ORed with all ruleset->access_masks[]
- * entries when we need to get the absolute handled access masks.
+ * All filesystem access rights that are denied by default when a layer handles
+ * any filesystem access right, even if they are not explicitly declared as
+ * handled themselves.  See landlock_get_fs_access_mask().
  */
 /* clang-format off */
 #define LANDLOCK_ACCESS_FS_INITIALLY_DENIED ( \
@@ -367,8 +367,8 @@ landlock_get_fs_access_mask(const struct landlock_ruleset *const ruleset,
 	access_mask_t handled = ruleset->access_masks[layer_level].fs;
 
 	/*
-	 * Handles all initially denied by default access rights, but only for
-	 * layers handling filesystem accesses.
+	 * All filesystem access rights that are denied by default as soon as
+	 * any other filesystem access right is handled.
 	 */
 	if (handled)
 		handled |= LANDLOCK_ACCESS_FS_INITIALLY_DENIED;

@@ -436,6 +436,12 @@ The following kernel interfaces are implicitly supported by the first ABI
 version.  Features only supported from a specific version are explicitly marked
 as such.
 
+Landlock errata
+---------------
+
+.. kernel-doc:: security/landlock/errata/abi-4.h
+    :doc: erratum_5
+
 Kernel interface
 ================
 
