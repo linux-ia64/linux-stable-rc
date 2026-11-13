@@ -6224,6 +6224,21 @@ static irqreturn_t stmmac_mac_interrupt(int irq, void *dev_id)
 	/* To handle Common interrupts */
 	stmmac_common_interrupt(priv);
 
+	if (priv->plat->has_gmac4) {
+		u8 channels_to_check = max(priv->plat->rx_queues_to_use,
+					   priv->plat->tx_queues_to_use);
+		int status;
+		u8 chan;
+
+		for (chan = 0; chan < channels_to_check; chan++) {
+			status = stmmac_dma_interrupt_status(priv, priv->ioaddr,
+							     &priv->xstats, chan,
+							     DMA_DIR_ERR);
+			if (unlikely(status & tx_hard_error))
+				stmmac_global_err(priv);
+		}
+	}
+
 	return IRQ_HANDLED;
 }
 
