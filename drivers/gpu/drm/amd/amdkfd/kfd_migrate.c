@@ -464,13 +464,12 @@ svm_migrate_vma_to_vram(struct kfd_node *node, struct svm_range *prange,
 		svm_migrate_successful_pages(&migrate), cpages, migrate.npages);
 
 	svm_migrate_copy_done(adev, mfence);
+	svm_range_dma_unmap(adev->dev, scratch, 0, npages);
 	migrate_vma_finalize(&migrate);
 
 	kfd_smi_event_migration_end(node, p->lead_thread->pid,
 				    start >> PAGE_SHIFT, end >> PAGE_SHIFT,
 				    0, node->id, trigger);
-
-	svm_range_dma_unmap(adev->dev, scratch, 0, npages);
 
 out_free:
 	kvfree(buf);
@@ -796,16 +795,16 @@ svm_migrate_vma_to_ram(struct kfd_node *node, struct svm_range *prange,
 	upages = svm_migrate_unsuccessful_pages(&migrate);
 	pr_debug("unsuccessful/cpages/npages 0x%lx/0x%lx/0x%lx\n",
 		 upages, cpages, migrate.npages);
-	if (!r)
+
+	if (!r) {
 		svm_migrate_copy_done(adev, mfence);
+		svm_range_dma_unmap(adev->dev, scratch, 0, npages);
+	}
 	migrate_vma_finalize(&migrate);
 
 	kfd_smi_event_migration_end(node, p->lead_thread->pid,
 				    start >> PAGE_SHIFT, end >> PAGE_SHIFT,
 				    node->id, 0, trigger);
-
-	if (!r)
-		svm_range_dma_unmap(adev->dev, scratch, 0, npages);
 
 out_free:
 	kvfree(buf);
