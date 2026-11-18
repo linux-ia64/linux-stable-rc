@@ -675,6 +675,17 @@ out_oom:
 			put_page(dpage);
 		}
 
+		/*
+		 * Copies queued before the failure may still be writing into
+		 * the destination pages. Wait for the last SDMA fence (copies
+		 * on the entity complete in order), then remove the device DMA
+		 * mappings, before the pages go back to the allocator.
+		 */
+		if (*mfence) {
+			dma_fence_wait(*mfence, false);
+			dma_fence_put(*mfence);
+		}
+
 		/* release previous allocated sys pages and unmap dma address */
 		while (i--) {
 
@@ -785,15 +796,16 @@ svm_migrate_vma_to_ram(struct kfd_node *node, struct svm_range *prange,
 	upages = svm_migrate_unsuccessful_pages(&migrate);
 	pr_debug("unsuccessful/cpages/npages 0x%lx/0x%lx/0x%lx\n",
 		 upages, cpages, migrate.npages);
-
-	svm_migrate_copy_done(adev, mfence);
+	if (!r)
+		svm_migrate_copy_done(adev, mfence);
 	migrate_vma_finalize(&migrate);
 
 	kfd_smi_event_migration_end(node, p->lead_thread->pid,
 				    start >> PAGE_SHIFT, end >> PAGE_SHIFT,
 				    node->id, 0, trigger);
 
-	svm_range_dma_unmap(adev->dev, scratch, 0, npages);
+	if (!r)
+		svm_range_dma_unmap(adev->dev, scratch, 0, npages);
 
 out_free:
 	kvfree(buf);
