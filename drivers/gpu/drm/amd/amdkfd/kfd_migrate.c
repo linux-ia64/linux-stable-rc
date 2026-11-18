@@ -454,13 +454,13 @@ svm_migrate_vma_to_vram(struct amdgpu_device *adev, struct svm_range *prange,
 		mpages, cpages, migrate.npages);
 
 	svm_migrate_copy_done(adev, mfence);
+	svm_range_dma_unmap(adev->dev, scratch, 0, npages);
 	migrate_vma_finalize(&migrate);
 
 	kfd_smi_event_migration_end(adev->kfd.dev, p->lead_thread->pid,
 				    start >> PAGE_SHIFT, end >> PAGE_SHIFT,
 				    0, adev->kfd.dev->id, trigger);
 
-	svm_range_dma_unmap(adev->dev, scratch, 0, npages);
 	svm_range_free_dma_mappings(prange);
 
 out_free:
@@ -768,16 +768,16 @@ svm_migrate_vma_to_ram(struct amdgpu_device *adev, struct svm_range *prange,
 	upages = svm_migrate_unsuccessful_pages(&migrate);
 	pr_debug("unsuccessful/cpages/npages 0x%lx/0x%lx/0x%lx\n",
 		 upages, cpages, migrate.npages);
-	if (!r)
+
+	if (!r) {
 		svm_migrate_copy_done(adev, mfence);
+		svm_range_dma_unmap(adev->dev, scratch, 0, npages);
+	}
 	migrate_vma_finalize(&migrate);
 
 	kfd_smi_event_migration_end(adev->kfd.dev, p->lead_thread->pid,
 				    start >> PAGE_SHIFT, end >> PAGE_SHIFT,
 				    adev->kfd.dev->id, 0, trigger);
-
-	if (!r)
-		svm_range_dma_unmap(adev->dev, scratch, 0, npages);
 
 out_free:
 	kvfree(buf);
