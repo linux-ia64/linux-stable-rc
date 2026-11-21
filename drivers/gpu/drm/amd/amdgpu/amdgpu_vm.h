@@ -300,9 +300,9 @@ struct amdgpu_vm {
 	struct drm_sched_entity	immediate;
 	struct drm_sched_entity	delayed;
 
-	/* Last finished delayed update */
-	atomic64_t		tlb_seq;
-	struct dma_fence	*last_tlb_flush;
+	/* Last TLB seq/fence */
+	u64			tlb_seq;
+	struct dma_fence __rcu	*last_seq_flush;
 
 	/* How many times we had to re-generate the page tables */
 	uint64_t		generation;
@@ -508,32 +508,7 @@ void amdgpu_debugfs_vm_bo_info(struct amdgpu_vm *vm, struct seq_file *m);
 
 int amdgpu_vm_pt_map_tables(struct amdgpu_device *adev, struct amdgpu_vm *vm);
 
-/**
- * amdgpu_vm_tlb_seq - return tlb flush sequence number
- * @vm: the amdgpu_vm structure to query
- *
- * Returns the tlb flush sequence number which indicates that the VM TLBs needs
- * to be invalidated whenever the sequence number change.
- */
-static inline uint64_t amdgpu_vm_tlb_seq(struct amdgpu_vm *vm)
-{
-	unsigned long flags;
-	spinlock_t *lock;
-
-	/*
-	 * Workaround to stop racing between the fence signaling and handling
-	 * the cb. The lock is static after initially setting it up, just make
-	 * sure that the dma_fence structure isn't freed up.
-	 */
-	rcu_read_lock();
-	lock = vm->last_tlb_flush->lock;
-	rcu_read_unlock();
-
-	spin_lock_irqsave(lock, flags);
-	spin_unlock_irqrestore(lock, flags);
-
-	return atomic64_read(&vm->tlb_seq);
-}
+uint64_t amdgpu_vm_tlb_seq(struct amdgpu_vm *vm);
 
 /*
  * vm eviction_lock can be taken in MMU notifiers. Make sure no reclaim-FS

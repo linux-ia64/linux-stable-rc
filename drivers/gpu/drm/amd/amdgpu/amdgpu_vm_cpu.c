@@ -101,13 +101,18 @@ static int amdgpu_vm_cpu_update(struct amdgpu_vm_update_params *p,
  * amdgpu_vm_cpu_commit - commit page table update to the HW
  *
  * @p: see amdgpu_vm_update_params definition
- * @fence: unused
+ * @fence: optional resulting fence
  *
  * Make sure that the hardware sees the page table updates.
  */
 static int amdgpu_vm_cpu_commit(struct amdgpu_vm_update_params *p,
 				struct dma_fence **fence)
 {
+	if (fence) {
+		dma_fence_put(*fence);
+		*fence = dma_fence_get_stub();
+	}
+
 	/* Flush HDP */
 	mb();
 	amdgpu_device_flush_hdp(p->adev, NULL);
