@@ -3556,10 +3556,16 @@ static int expand_dfs_referral(struct mount_ctx *mnt_ctx, const char *full_path,
 	int rc;
 	struct cifs_sb_info *cifs_sb = mnt_ctx->cifs_sb;
 	struct smb3_fs_context *ctx = mnt_ctx->fs_ctx;
+	struct dfs_info3_param local = *referral;
 	char *fake_devname = NULL, *mdata = NULL;
 
-	mdata = cifs_compose_mount_options(cifs_sb->ctx->mount_options, full_path + 1, referral,
+	local.node_name = dfs_cache_local_path(referral->node_name, ctx->local_nls);
+	if (IS_ERR(local.node_name))
+		return PTR_ERR(local.node_name);
+
+	mdata = cifs_compose_mount_options(cifs_sb->ctx->mount_options, full_path + 1, &local,
 					   &fake_devname);
+	kfree(local.node_name);
 	if (IS_ERR(mdata)) {
 		rc = PTR_ERR(mdata);
 		mdata = NULL;
