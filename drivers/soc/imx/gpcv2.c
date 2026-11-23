@@ -1515,7 +1515,7 @@ static int imx_gpcv2_probe(struct platform_device *pdev)
 		domain->genpd.power_off = imx_pgc_power_down;
 
 		pd_pdev->dev.parent = dev;
-		pd_pdev->dev.of_node = np;
+		pd_pdev->dev.of_node = of_node_get(np);
 
 		ret = platform_device_add(pd_pdev);
 		if (ret) {
