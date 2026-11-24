@@ -3738,6 +3738,13 @@ static void mem_cgroup_css_free(struct cgroup_subsys_state *css)
 	cancel_work_sync(&memcg->high_work);
 	memcg1_remove_from_trees(memcg);
 	free_shrinker_info(memcg);
+
+	/*
+	 * The css_create() error path bypasses normal CSS release, leaving
+	 * CSS_RELEASED clear. Drop any private ID that is still reserved.
+	 */
+	if (!(css->flags & CSS_RELEASED))
+		mem_cgroup_id_remove(memcg);
 	mem_cgroup_free(memcg);
 }
 
