@@ -1334,7 +1334,7 @@ static int ieee80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
 	mutex_unlock(&local->mtx);
 	if (err) {
 		link_conf->beacon_int = prev_beacon_int;
-		return err;
+		goto clear_mbssid;
 	}
 
 	/*
@@ -1445,6 +1445,12 @@ error:
 	mutex_lock(&local->mtx);
 	ieee80211_link_release_channel(link);
 	mutex_unlock(&local->mtx);
+clear_mbssid:
+	sdata->vif.mbssid_tx_vif = NULL;
+	link_conf->bssid_index = 0;
+	link_conf->nontransmitted = false;
+	link_conf->ema_ap = false;
+	link_conf->bssid_indicator = 0;
 
 	return err;
 }
