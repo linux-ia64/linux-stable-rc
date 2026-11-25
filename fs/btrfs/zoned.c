@@ -2221,9 +2221,11 @@ static int do_zone_finish(struct btrfs_block_group *block_group, bool fully_writ
 		if (ret)
 			break;
 
+		spin_lock(&fs_info->zone_active_bgs_lock);
 		cleared = btrfs_dev_clear_active_zone(device, physical);
 		if (!(block_group->flags & BTRFS_BLOCK_GROUP_DATA) && cleared)
 			zinfo->reserved_active_zones++;
+		spin_unlock(&fs_info->zone_active_bgs_lock);
 	}
 
 	if (!ret && !fully_written)
