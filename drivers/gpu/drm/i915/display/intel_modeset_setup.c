@@ -15,6 +15,7 @@
 #include "i9xx_wm.h"
 #include "intel_atomic.h"
 #include "intel_bw.h"
+#include "intel_cdclk.h"
 #include "intel_cmtg.h"
 #include "intel_color.h"
 #include "intel_crtc.h"
@@ -987,6 +988,10 @@ void intel_modeset_setup_hw_state(struct intel_display *display,
 	if (DISPLAY_VER(display) < 9)
 		intel_wm_get_hw_state(display);
 	intel_wm_sanitize(display);
+
+	/* Sanitization may have disabled planes without an atomic commit. */
+	intel_bw_update_hw_state(display);
+	intel_cdclk_update_hw_state(display);
 
 	for_each_intel_crtc(display->drm, crtc) {
 		struct intel_crtc_state *crtc_state =

@@ -506,6 +506,10 @@ int intel_display_driver_probe_nogem(struct intel_display *display)
 
 	intel_initial_plane_config(display);
 
+	/* Failure to reconstruct the BIOS framebuffer may disable a plane. */
+	intel_bw_update_hw_state(display);
+	intel_cdclk_update_hw_state(display);
+
 	/*
 	 * Make sure hardware watermarks really match the state we read out.
 	 * Note that we need to do this after reconstructing the BIOS fb's
