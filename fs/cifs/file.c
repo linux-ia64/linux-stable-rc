@@ -2768,17 +2768,45 @@ fsync_exit:
 	return rc;
 }
 
+static int cifs_wait_writeback_killable(struct address_space *mapping)
+{
+	struct pagevec pvec;
+	pgoff_t index = 0;
+	int rc = 0;
+	unsigned int nr, i;
+
+	pagevec_init(&pvec);
+	while (!rc &&
+	       (nr = pagevec_lookup_range_tag(&pvec, mapping, &index,
+					      (pgoff_t)-1,
+					      PAGECACHE_TAG_WRITEBACK))) {
+		for (i = 0; !rc && i < nr; i++)
+			rc = wait_on_page_writeback_killable(pvec.pages[i]);
+		pagevec_release(&pvec);
+		cond_resched();
+	}
+	return rc;
+}
+
 /*
  * As file closes, flush all cached write data for this inode checking
  * for write behind errors.
  */
 int cifs_flush(struct file *file, fl_owner_t id)
 {
+	struct address_space *mapping = file->f_mapping;
 	struct inode *inode = file_inode(file);
-	int rc = 0;
+	int rc = 0, rc2;
 
-	if (file->f_mode & FMODE_WRITE)
-		rc = filemap_write_and_wait(inode->i_mapping);
+	if (file->f_mode & FMODE_WRITE) {
+		rc = filemap_fdatawrite(mapping);
+		if (fatal_signal_pending(current) ||
+		    cifs_wait_writeback_killable(mapping))
+			return 0;
+		rc2 = filemap_check_errors(mapping);
+		if (!rc)
+			rc = rc2;
+	}
 
 	cifs_dbg(FYI, "Flush inode %p file %p rc %d\n", inode, file, rc);
 	if (rc)
