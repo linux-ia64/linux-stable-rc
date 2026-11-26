@@ -772,9 +772,17 @@ static int mlx5e_xfrm_add_state(struct xfrm_state *x,
 	if (err)
 		goto release_dwork;
 
+	sa_entry->fc = mlx5_fc_create(mdev, true);
+	if (IS_ERR(sa_entry->fc)) {
+		err = PTR_ERR(sa_entry->fc);
+		goto err_hw_ctx;
+	}
+
+	INIT_WORK(&sa_entry->event_work, mlx5e_ipsec_handle_event);
+
 	err = mlx5e_accel_ipsec_fs_add_rule(sa_entry);
 	if (err)
-		goto err_hw_ctx;
+		goto err_counter;
 
 	if (x->props.mode == XFRM_MODE_TUNNEL &&
 	    x->xso.type == XFRM_DEV_OFFLOAD_PACKET &&
@@ -783,8 +791,6 @@ static int mlx5e_xfrm_add_state(struct xfrm_state *x,
 		err = -EINVAL;
 		goto err_add_rule;
 	}
-
-	INIT_WORK(&sa_entry->event_work, mlx5e_ipsec_handle_event);
 
 	/* We use *_bh() variant because xfrm_timer_handler(), which runs
 	 * in softirq context, can reach our state delete logic and we need
@@ -815,6 +821,8 @@ static int mlx5e_xfrm_add_state(struct xfrm_state *x,
 
 err_add_rule:
 	mlx5e_accel_ipsec_fs_del_rule(sa_entry);
+err_counter:
+	mlx5_fc_destroy(mdev, sa_entry->fc);
 err_hw_ctx:
 	mlx5_ipsec_free_sa_ctx(sa_entry);
 release_dwork:
@@ -865,6 +873,7 @@ static void mlx5e_xfrm_free_state(struct xfrm_state *x)
 		cancel_delayed_work_sync(&sa_entry->dwork->dwork);
 
 	mlx5e_accel_ipsec_fs_del_rule(sa_entry);
+	mlx5_fc_destroy(ipsec->mdev, sa_entry->fc);
 	mlx5_ipsec_free_sa_ctx(sa_entry);
 	kfree(sa_entry->dwork);
 	if (sa_entry->work)
@@ -1045,7 +1054,6 @@ static void mlx5e_xfrm_advance_esn_state(struct xfrm_state *x)
 static void mlx5e_xfrm_update_curlft(struct xfrm_state *x)
 {
 	struct mlx5e_ipsec_sa_entry *sa_entry = to_ipsec_sa_entry(x);
-	struct mlx5e_ipsec_rule *ipsec_rule = &sa_entry->ipsec_rule;
 	u64 packets, bytes, lastuse;
 
 	lockdep_assert(lockdep_is_held(&x->lock) ||
@@ -1054,7 +1062,7 @@ static void mlx5e_xfrm_update_curlft(struct xfrm_state *x)
 	if (x->xso.flags & XFRM_DEV_OFFLOAD_FLAG_ACQ)
 		return;
 
-	mlx5_fc_query_cached(ipsec_rule->fc, &bytes, &packets, &lastuse);
+	mlx5_fc_query_cached(sa_entry->fc, &bytes, &packets, &lastuse);
 	x->curlft.packets += packets;
 	x->curlft.bytes += bytes;
 }
