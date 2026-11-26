@@ -32,6 +32,14 @@ static const struct dmi_system_id ucsi_acpi_quirks[] = {
 			DMI_MATCH(DMI_SYS_VENDOR, "Acer"),
 			DMI_MATCH(DMI_PRODUCT_NAME, "Nitro ANV15-41"),
 		},
+		.driver_data = (void *)0x0120,
+	},
+	{
+		.matches = {
+			DMI_MATCH(DMI_SYS_VENDOR, "HP"),
+			DMI_MATCH(DMI_BOARD_NAME, "8ED9"),
+		},
+		.driver_data = (void *)0x0100,
 	},
 	{ }
 };
@@ -57,6 +65,7 @@ static int ucsi_acpi_read(struct ucsi *ucsi, unsigned int offset,
 {
 	struct ucsi_acpi *ua = ucsi_get_drvdata(ucsi);
 	u16 *version = val;
+	const struct dmi_system_id *id;
 	int ret;
 
 	ret = ucsi_acpi_dsm(ua, UCSI_DSM_FUNC_READ);
@@ -66,9 +75,10 @@ static int ucsi_acpi_read(struct ucsi *ucsi, unsigned int offset,
 	memcpy(val, (const void __force *)(ua->base + offset), val_len);
 
 	if (offset == UCSI_VERSION && val_len == sizeof(*version) && !*version &&
-	    dmi_check_system(ucsi_acpi_quirks)) {
-		dev_warn(ua->dev, "UCSI version is zero, assuming 1.2\n");
-		*version = 0x0120;
+	    (id = dmi_first_match(ucsi_acpi_quirks))) {
+		*version = (unsigned long)id->driver_data;
+		dev_warn(ua->dev, "UCSI version is zero, assuming %u.%u\n",
+			 *version >> 8, (*version >> 4) & 0xf);
 	}
 
 	return 0;
