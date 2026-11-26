@@ -4884,6 +4884,14 @@ void cifs_oplock_break(struct work_struct *work)
 	__u16 net_fid;
 
 	/*
+	 * Dropping the handle reference below also drops the dentry
+	 * reference that pins this inode, and cinode is still needed to
+	 * acknowledge the break and to report it as complete.  Hold the inode
+	 * until that is done.
+	 */
+	ihold(inode);
+
+	/*
 	 * Hold a reference to the superblock to prevent it and its inodes from
 	 * being freed while we are accessing cinode. Otherwise, _cifsFileInfo_put()
 	 * may release the last reference to the sb and trigger inode eviction.
@@ -4964,6 +4972,7 @@ oplock_break_ack:
 	cifs_put_tlink(tlink);
 out:
 	cifs_done_oplock_break(cinode);
+	iput(inode);
 	cifs_sb_deactive(sb);
 }
 
