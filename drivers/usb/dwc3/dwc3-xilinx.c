@@ -183,18 +183,18 @@ static int dwc3_xlnx_init_zynqmp(struct dwc3_xlnx *priv_data)
 	ret = reset_control_deassert(crst);
 	if (ret < 0) {
 		dev_err(dev, "Failed to release core reset\n");
-		goto err_phy_exit;
+		goto err_reset_assert;
 	}
 
 	ret = reset_control_deassert(hibrst);
 	if (ret < 0) {
 		dev_err(dev, "Failed to release hibernation reset\n");
-		goto err_phy_exit;
+		goto err_reset_assert;
 	}
 
 	ret = phy_power_on(usb3_phy);
 	if (ret < 0)
-		goto err_phy_exit;
+		goto err_reset_assert;
 
 skip_usb3_phy:
 	/*
@@ -210,6 +210,15 @@ skip_usb3_phy:
 
 	return 0;
 
+err_reset_assert:
+	/*
+	 * Undo the reset cycle performed above.  Asserting an already
+	 * asserted reset is harmless, so one block covers however far the
+	 * deasserts got.
+	 */
+	reset_control_assert(hibrst);
+	reset_control_assert(crst);
+	reset_control_assert(apbrst);
 err_phy_exit:
 	phy_exit(usb3_phy);
 err:
