@@ -93,8 +93,11 @@ static int walk_pte_level(pmd_t *pmdp, unsigned long addr, unsigned long end,
 	ptep = pte_offset_kernel(pmdp, addr);
 	do {
 		new = *ptep;
-		if (pte_none(new))
-			return -EINVAL;
+		if (pte_none(new)) {
+			if (addr + PAGE_SIZE > ident_map_size)
+				return -EINVAL;
+			goto skip;
+		}
 		if (flags & SET_MEMORY_RO)
 			new = pte_wrprotect(new);
 		else if (flags & SET_MEMORY_RW)
@@ -112,6 +115,7 @@ static int walk_pte_level(pmd_t *pmdp, unsigned long addr, unsigned long end,
 				new = clear_pte_bit(new, __pgprot(_PAGE_NOEXEC));
 		}
 		pgt_set((unsigned long *)ptep, pte_val(new), addr, CRDTE_DTT_PAGE);
+skip:
 		ptep++;
 		addr += PAGE_SIZE;
 		cond_resched();
@@ -182,9 +186,12 @@ static int walk_pmd_level(pud_t *pudp, unsigned long addr, unsigned long end,
 
 	pmdp = pmd_offset(pudp, addr);
 	do {
-		if (pmd_none(*pmdp))
-			return -EINVAL;
 		next = pmd_addr_end(addr, end);
+		if (pmd_none(*pmdp)) {
+			if (next > ident_map_size)
+				return -EINVAL;
+			goto skip;
+		}
 		if (pmd_leaf(*pmdp)) {
 			need_split  = !!(flags & SET_MEMORY_4K);
 			need_split |= !!(addr & ~PMD_MASK);
@@ -201,6 +208,7 @@ static int walk_pmd_level(pud_t *pudp, unsigned long addr, unsigned long end,
 			if (rc)
 				return rc;
 		}
+skip:
 		pmdp++;
 		addr = next;
 		cond_resched();
@@ -271,9 +279,12 @@ static int walk_pud_level(p4d_t *p4d, unsigned long addr, unsigned long end,
 
 	pudp = pud_offset(p4d, addr);
 	do {
-		if (pud_none(*pudp))
-			return -EINVAL;
 		next = pud_addr_end(addr, end);
+		if (pud_none(*pudp)) {
+			if (next > ident_map_size)
+				return -EINVAL;
+			goto skip;
+		}
 		if (pud_leaf(*pudp)) {
 			need_split  = !!(flags & SET_MEMORY_4K);
 			need_split |= !!(addr & ~PUD_MASK);
@@ -288,6 +299,7 @@ static int walk_pud_level(p4d_t *p4d, unsigned long addr, unsigned long end,
 		} else {
 			rc = walk_pmd_level(pudp, addr, next, flags);
 		}
+skip:
 		pudp++;
 		addr = next;
 		cond_resched();
@@ -304,10 +316,14 @@ static int walk_p4d_level(pgd_t *pgd, unsigned long addr, unsigned long end,
 
 	p4dp = p4d_offset(pgd, addr);
 	do {
-		if (p4d_none(*p4dp))
-			return -EINVAL;
 		next = p4d_addr_end(addr, end);
+		if (p4d_none(*p4dp)) {
+			if (next > ident_map_size)
+				return -EINVAL;
+			goto skip;
+		}
 		rc = walk_pud_level(p4dp, addr, next, flags);
+skip:
 		p4dp++;
 		addr = next;
 		cond_resched();
@@ -321,19 +337,25 @@ static int change_page_attr(unsigned long addr, unsigned long end,
 			    unsigned long flags)
 {
 	unsigned long next;
-	int rc = -EINVAL;
 	pgd_t *pgdp;
+	int rc = 0;
 
 	pgdp = pgd_offset_k(addr);
 	do {
-		if (pgd_none(*pgdp))
-			break;
 		next = pgd_addr_end(addr, end);
+		if (pgd_none(*pgdp)) {
+			if (next > ident_map_size)
+				return -EINVAL;
+			goto skip;
+		}
 		rc = walk_p4d_level(pgdp, addr, next, flags);
 		if (rc)
 			break;
+skip:
+		pgdp++;
+		addr = next;
 		cond_resched();
-	} while (pgdp++, addr = next, addr < end && !rc);
+	} while (addr < end && !rc);
 	return rc;
 }
 
