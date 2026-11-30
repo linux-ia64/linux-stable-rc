@@ -2178,7 +2178,7 @@ static void register_mr_done(struct ib_cq *cq, struct ib_wc *wc)
 	if (wc->status) {
 		log_rdma_mr(ERR, "status=%d\n", wc->status);
 		cqe = wc->wr_cqe;
-		mr = container_of(cqe, struct smbd_mr, cqe);
+		mr = container_of(cqe, struct smbd_mr, reg_cqe);
 		smbd_disconnect_rdma_connection(mr->conn);
 	}
 }
@@ -2436,8 +2436,8 @@ skip_multiple_pages:
 		ib_inc_rkey(smbdirect_mr->mr->rkey));
 	reg_wr = &smbdirect_mr->wr;
 	reg_wr->wr.opcode = IB_WR_REG_MR;
-	smbdirect_mr->cqe.done = register_mr_done;
-	reg_wr->wr.wr_cqe = &smbdirect_mr->cqe;
+	smbdirect_mr->reg_cqe.done = register_mr_done;
+	reg_wr->wr.wr_cqe = &smbdirect_mr->reg_cqe;
 	reg_wr->wr.num_sge = 0;
 	reg_wr->wr.send_flags = IB_SEND_SIGNALED;
 	reg_wr->mr = smbdirect_mr->mr;
@@ -2479,7 +2479,7 @@ static void local_inv_done(struct ib_cq *cq, struct ib_wc *wc)
 	struct ib_cqe *cqe;
 
 	cqe = wc->wr_cqe;
-	smbdirect_mr = container_of(cqe, struct smbd_mr, cqe);
+	smbdirect_mr = container_of(cqe, struct smbd_mr, inv_cqe);
 	smbdirect_mr->state = MR_INVALIDATED;
 	if (wc->status != IB_WC_SUCCESS) {
 		log_rdma_mr(ERR, "invalidate failed status=%x\n", wc->status);
@@ -2504,8 +2504,8 @@ int smbd_deregister_mr(struct smbd_mr *smbdirect_mr)
 		/* Need to finish local invalidation before returning */
 		wr = &smbdirect_mr->inv_wr;
 		wr->opcode = IB_WR_LOCAL_INV;
-		smbdirect_mr->cqe.done = local_inv_done;
-		wr->wr_cqe = &smbdirect_mr->cqe;
+		smbdirect_mr->inv_cqe.done = local_inv_done;
+		wr->wr_cqe = &smbdirect_mr->inv_cqe;
 		wr->num_sge = 0;
 		wr->ex.invalidate_rkey = smbdirect_mr->mr->rkey;
 		wr->send_flags = IB_SEND_SIGNALED;
