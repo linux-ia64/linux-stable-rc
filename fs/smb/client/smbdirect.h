@@ -290,7 +290,14 @@ struct smbd_mr {
 		struct ib_reg_wr	wr;
 		struct ib_send_wr	inv_wr;
 	};
-	struct ib_cqe		cqe;
+	/*
+	 * Separate completion entries for IB_WR_REG_MR and IB_WR_LOCAL_INV:
+	 * smbd_deregister_mr() can post the LOCAL_INV
+	 * before the REG_MR completion was polled, and with a shared entry
+	 * that completion would then already run the LOCAL_INV handler.
+	 */
+	struct ib_cqe		reg_cqe;
+	struct ib_cqe		inv_cqe;
 	bool			need_invalidate;
 	struct completion	invalidate_done;
 };
