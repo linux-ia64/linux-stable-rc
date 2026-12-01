@@ -1637,6 +1637,10 @@ static int vsock_connect(struct socket *sock, struct sockaddr *addr,
 
 	/* If the socket is already closing or it is in an error state, there
 	 * is no point in waiting.
+	 *
+	 * On failure, undo only the connecting states. While we sleep, the
+	 * transport may connect and then reset the socket, leaving it in
+	 * vsock_connected_table, or another thread may turn it into a listener.
 	 */
 	while (sk->sk_state != TCP_ESTABLISHED &&
 	       sk->sk_state != TCP_CLOSING && sk->sk_err == 0) {
@@ -1690,8 +1694,10 @@ static int vsock_connect(struct socket *sock, struct sockaddr *addr,
 			 * sk_state == TCP_SYN_SENT, which hereby we break.
 			 * In such case VIRTIO_VSOCK_OP_RST will follow.
 			 */
-			sk->sk_state = TCP_CLOSE;
-			sock->state = SS_UNCONNECTED;
+			if (sk->sk_state == TCP_SYN_SENT)
+				sk->sk_state = TCP_CLOSE;
+			if (sock->state == SS_CONNECTING)
+				sock->state = SS_UNCONNECTED;
 
 			/* Try to cancel VIRTIO_VSOCK_OP_REQUEST skb sent out by
 			 * transport->connect().
@@ -1706,8 +1712,10 @@ static int vsock_connect(struct socket *sock, struct sockaddr *addr,
 
 	err = sock_error(sk);
 	if (err) {
-		sk->sk_state = TCP_CLOSE;
-		sock->state = SS_UNCONNECTED;
+		if (sk->sk_state == TCP_SYN_SENT)
+			sk->sk_state = TCP_CLOSE;
+		if (sock->state == SS_CONNECTING)
+			sock->state = SS_UNCONNECTED;
 	}
 
 out_wait:
