@@ -8695,6 +8695,7 @@ static void bnxt_hwrm_resource_free(struct bnxt *bp, bool close_path,
 
 	netdev_err(bp->dev,
 		   "Disabling DMA before releasing ring memory, the driver must be rebound to recover\n");
+	set_bit(BNXT_STATE_DMA_STOPPED, &bp->state);
 	pci_clear_master(bp->pdev);
 }
 
@@ -10715,15 +10716,22 @@ open_err_free_mem:
 	return rc;
 }
 
+#define BNXT_DMA_STOPPED_MSG \
+	"DMA was disabled after the firmware failed to free rings, rebind the driver to recover\n"
+
 /* rtnl_lock held */
 int bnxt_open_nic(struct bnxt *bp, bool irq_re_init, bool link_re_init)
 {
-	int rc = 0;
+	int rc;
 
-	if (test_bit(BNXT_STATE_ABORT_ERR, &bp->state))
+	if (test_bit(BNXT_STATE_DMA_STOPPED, &bp->state)) {
+		netdev_err(bp->dev, BNXT_DMA_STOPPED_MSG);
+		rc = -ENODEV;
+	} else if (test_bit(BNXT_STATE_ABORT_ERR, &bp->state)) {
 		rc = -EIO;
-	if (!rc)
+	} else {
 		rc = __bnxt_open_nic(bp, irq_re_init, link_re_init);
+	}
 	if (rc) {
 		netdev_err(bp->dev, "nic open fail (rc: %x)\n", rc);
 		dev_close(bp->dev);
@@ -10737,7 +10745,13 @@ int bnxt_open_nic(struct bnxt *bp, bool irq_re_init, bool link_re_init)
  */
 int bnxt_half_open_nic(struct bnxt *bp)
 {
-	int rc = 0;
+	int rc;
+
+	if (test_bit(BNXT_STATE_DMA_STOPPED, &bp->state)) {
+		netdev_err(bp->dev, BNXT_DMA_STOPPED_MSG);
+		rc = -ENODEV;
+		goto half_open_err;
+	}
 
 	if (test_bit(BNXT_STATE_ABORT_ERR, &bp->state)) {
 		netdev_err(bp->dev, "A previous firmware reset has not completed, aborting half open\n");
@@ -10795,6 +10809,11 @@ static int bnxt_open(struct net_device *dev)
 {
 	struct bnxt *bp = netdev_priv(dev);
 	int rc;
+
+	if (test_bit(BNXT_STATE_DMA_STOPPED, &bp->state)) {
+		netdev_err(dev, BNXT_DMA_STOPPED_MSG);
+		return -ENODEV;
+	}
 
 	if (test_bit(BNXT_STATE_ABORT_ERR, &bp->state)) {
 		rc = bnxt_reinit_after_abort(bp);
