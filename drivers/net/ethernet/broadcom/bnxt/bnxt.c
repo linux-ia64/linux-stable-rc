@@ -6142,14 +6142,18 @@ exit:
 	return 0;
 }
 
-static void bnxt_hwrm_ring_free(struct bnxt *bp, bool close_path)
+static int bnxt_hwrm_ring_free(struct bnxt *bp, bool close_path)
 {
+	int stuck = 0;
+	int rc, i;
 	u32 type;
-	int i;
 
 	if (!bp->bnapi)
-		return;
+		return 0;
 
+	/* -EBUSY means the firmware never answered, so it may still own
+	 * the ring.
+	 */
 	for (i = 0; i < bp->tx_nr_rings; i++) {
 		struct bnxt_tx_ring_info *txr = &bp->tx_ring[i];
 		struct bnxt_ring_struct *ring = &txr->tx_ring_struct;
@@ -6157,10 +6161,12 @@ static void bnxt_hwrm_ring_free(struct bnxt *bp, bool close_path)
 		if (ring->fw_ring_id != INVALID_HW_RING_ID) {
 			u32 cmpl_ring_id = bnxt_cp_ring_for_tx(bp, txr);
 
-			hwrm_ring_free_send_msg(bp, ring,
-						RING_FREE_REQ_RING_TYPE_TX,
-						close_path ? cmpl_ring_id :
-						INVALID_HW_RING_ID);
+			rc = hwrm_ring_free_send_msg(bp, ring,
+						     RING_FREE_REQ_RING_TYPE_TX,
+						     close_path ? cmpl_ring_id :
+						     INVALID_HW_RING_ID);
+			if (rc == -EBUSY)
+				stuck++;
 			ring->fw_ring_id = INVALID_HW_RING_ID;
 		}
 	}
@@ -6173,10 +6179,12 @@ static void bnxt_hwrm_ring_free(struct bnxt *bp, bool close_path)
 		if (ring->fw_ring_id != INVALID_HW_RING_ID) {
 			u32 cmpl_ring_id = bnxt_cp_ring_for_rx(bp, rxr);
 
-			hwrm_ring_free_send_msg(bp, ring,
-						RING_FREE_REQ_RING_TYPE_RX,
-						close_path ? cmpl_ring_id :
-						INVALID_HW_RING_ID);
+			rc = hwrm_ring_free_send_msg(bp, ring,
+						     RING_FREE_REQ_RING_TYPE_RX,
+						     close_path ? cmpl_ring_id :
+						     INVALID_HW_RING_ID);
+			if (rc == -EBUSY)
+				stuck++;
 			ring->fw_ring_id = INVALID_HW_RING_ID;
 			bp->grp_info[grp_idx].rx_fw_ring_id =
 				INVALID_HW_RING_ID;
@@ -6195,9 +6203,11 @@ static void bnxt_hwrm_ring_free(struct bnxt *bp, bool close_path)
 		if (ring->fw_ring_id != INVALID_HW_RING_ID) {
 			u32 cmpl_ring_id = bnxt_cp_ring_for_rx(bp, rxr);
 
-			hwrm_ring_free_send_msg(bp, ring, type,
-						close_path ? cmpl_ring_id :
-						INVALID_HW_RING_ID);
+			rc = hwrm_ring_free_send_msg(bp, ring, type,
+						     close_path ? cmpl_ring_id :
+						     INVALID_HW_RING_ID);
+			if (rc == -EBUSY)
+				stuck++;
 			ring->fw_ring_id = INVALID_HW_RING_ID;
 			bp->grp_info[grp_idx].agg_fw_ring_id =
 				INVALID_HW_RING_ID;
@@ -6241,6 +6251,12 @@ static void bnxt_hwrm_ring_free(struct bnxt *bp, bool close_path)
 			bp->grp_info[i].cp_fw_ring_id = INVALID_HW_RING_ID;
 		}
 	}
+
+	if (!stuck)
+		return 0;
+
+	netdev_err(bp->dev, "Firmware did not free %d ring(s)\n", stuck);
+	return -EIO;
 }
 
 static int bnxt_trim_rings(struct bnxt *bp, int *rx, int *tx, int max,
@@ -8657,13 +8673,29 @@ static void bnxt_clear_vnic(struct bnxt *bp)
 static void bnxt_hwrm_resource_free(struct bnxt *bp, bool close_path,
 				    bool irq_re_init)
 {
+	int rc;
+
 	bnxt_clear_vnic(bp);
-	bnxt_hwrm_ring_free(bp, close_path);
+	rc = bnxt_hwrm_ring_free(bp, close_path);
 	bnxt_hwrm_ring_grp_free(bp);
 	if (irq_re_init) {
 		bnxt_hwrm_stat_ctx_free(bp);
 		bnxt_hwrm_free_tunnel_ports(bp);
 	}
+
+	if (!rc)
+		return;
+
+	/* A firmware reset resets the device, and the fatal error path
+	 * already disables it.
+	 */
+	if (test_bit(BNXT_STATE_IN_FW_RESET, &bp->state) ||
+	    test_bit(BNXT_STATE_FW_FATAL_COND, &bp->state))
+		return;
+
+	netdev_err(bp->dev,
+		   "Disabling DMA before releasing ring memory, the driver must be rebound to recover\n");
+	pci_clear_master(bp->pdev);
 }
 
 static int bnxt_hwrm_set_br_mode(struct bnxt *bp, u16 br_mode)
