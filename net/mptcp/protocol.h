@@ -117,6 +117,7 @@
 #define MPTCP_FALLBACK_DONE	4
 #define MPTCP_WORK_CLOSE_SUBFLOW 5
 #define MPTCP_RTX_ENABLED	6
+#define MPTCP_ORPHAN_COUNTED	7
 
 /* MPTCP socket release cb flags */
 #define MPTCP_PUSH_PENDING	1
