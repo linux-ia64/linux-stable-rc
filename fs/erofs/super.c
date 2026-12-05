@@ -881,7 +881,10 @@ static int erofs_init_fs_context(struct fs_context *fc)
 
 	idr_init(&ctx->devs->tree);
 	init_rwsem(&ctx->devs->rwsem);
-	erofs_default_options(ctx);
+	if (fc->purpose == FS_CONTEXT_FOR_RECONFIGURE)
+		ctx->opt = EROFS_SB(fc->root->d_sb)->opt;
+	else
+		erofs_default_options(ctx);
 	fc->ops = &erofs_context_ops;
 	return 0;
 }
