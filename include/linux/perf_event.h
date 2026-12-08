@@ -924,6 +924,7 @@ struct perf_event_pmu_context {
 
 	/* Used to identify the per-cpu perf_event_pmu_context */
 	unsigned int			embedded : 1;
+	unsigned int			disabled : 1;
 
 	unsigned int			nr_events;
 	unsigned int			nr_cgroups;
@@ -964,6 +965,7 @@ struct perf_event_context {
 	 * nr_active, and the list:
 	 */
 	raw_spinlock_t			lock;
+	int				disabled;
 	/*
 	 * Protect the list of events.  Locking either mutex or lock
 	 * is sufficient to ensure the list doesn't change; to change
