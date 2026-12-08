@@ -2872,7 +2872,7 @@ static const struct sys_reg_desc sys_reg_descs[] = {
 	EL2_REG_VNCR(HFGRTR_EL2, reset_val, 0),
 	EL2_REG_VNCR(HFGWTR_EL2, reset_val, 0),
 	EL2_REG_VNCR(HFGITR_EL2, reset_val, 0),
-	EL2_REG_VNCR(HACR_EL2, reset_val, 0),
+	EL2_REG(HACR_EL2, access_rw, reset_val, 0),
 
 	{ SYS_DESC(SYS_ZCR_EL2), .access = access_zcr_el2, .reset = reset_val,
 	  .visibility = sve_el2_visibility, .reg = ZCR_EL2 },
