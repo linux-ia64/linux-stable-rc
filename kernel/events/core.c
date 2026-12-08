@@ -710,22 +710,33 @@ static void perf_ctx_disable(struct perf_event_context *ctx, bool cgroup)
 {
 	struct perf_event_pmu_context *pmu_ctx;
 
+	WARN_ON_ONCE(ctx->disabled);
+
 	list_for_each_entry(pmu_ctx, &ctx->pmu_ctx_list, pmu_ctx_entry) {
 		if (cgroup && !pmu_ctx->nr_cgroups)
 			continue;
+		WARN_ON_ONCE(pmu_ctx->disabled);
+		pmu_ctx->disabled = 1;
 		perf_pmu_disable(pmu_ctx->pmu);
 	}
+
+	ctx->disabled = EVENT_ALL | (cgroup ? EVENT_CGROUP : 0);
 }
 
 static void perf_ctx_enable(struct perf_event_context *ctx, bool cgroup)
 {
 	struct perf_event_pmu_context *pmu_ctx;
 
+	WARN_ON_ONCE(!!(ctx->disabled & EVENT_CGROUP) != cgroup);
+
 	list_for_each_entry(pmu_ctx, &ctx->pmu_ctx_list, pmu_ctx_entry) {
-		if (cgroup && !pmu_ctx->nr_cgroups)
+		if (!pmu_ctx->disabled)
 			continue;
+		pmu_ctx->disabled = 0;
 		perf_pmu_enable(pmu_ctx->pmu);
 	}
+
+	ctx->disabled = 0;
 }
 
 static void ctx_sched_out(struct perf_event_context *ctx, enum event_type_t event_type);
@@ -3406,8 +3417,12 @@ ctx_sched_out(struct perf_event_context *ctx, enum event_type_t event_type)
 
 	is_active ^= ctx->is_active; /* changed bits */
 
+	if (ctx->disabled)
+		WARN_ON_ONCE(!!(ctx->disabled & EVENT_CGROUP) != cgroup);
+
 	list_for_each_entry(pmu_ctx, &ctx->pmu_ctx_list, pmu_ctx_entry) {
-		if (cgroup && !pmu_ctx->nr_cgroups)
+		if (ctx->disabled ? !pmu_ctx->disabled :
+		    cgroup && !pmu_ctx->nr_cgroups)
 			continue;
 		__pmu_ctx_sched_out(pmu_ctx, is_active);
 	}
@@ -3958,8 +3973,12 @@ static void ctx_groups_sched_in(struct perf_event_context *ctx,
 {
 	struct perf_event_pmu_context *pmu_ctx;
 
+	if (ctx->disabled)
+		WARN_ON_ONCE(!!(ctx->disabled & EVENT_CGROUP) != cgroup);
+
 	list_for_each_entry(pmu_ctx, &ctx->pmu_ctx_list, pmu_ctx_entry) {
-		if (cgroup && !pmu_ctx->nr_cgroups)
+		if (ctx->disabled ? !pmu_ctx->disabled :
+		    cgroup && !pmu_ctx->nr_cgroups)
 			continue;
 		pmu_groups_sched_in(ctx, groups, pmu_ctx->pmu);
 	}
