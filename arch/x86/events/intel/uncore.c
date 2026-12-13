@@ -983,7 +983,6 @@ static int __init uncore_type_init(struct intel_uncore_type *type, bool setid)
 			goto err;
 	}
 
-	type->pmus = pmus;
 	type->unconstrainted = (struct event_constraint)
 		__EVENT_CONSTRAINT(0, (1ULL << type->num_counters) - 1,
 				0, type->num_counters, 0, 0);
@@ -1009,6 +1008,7 @@ static int __init uncore_type_init(struct intel_uncore_type *type, bool setid)
 		type->events_group = &attr_group->group;
 	}
 
+	type->pmus = pmus;
 	type->pmu_group = &uncore_pmu_attr_group;
 
 	if (type->set_mapping)
