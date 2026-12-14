@@ -13580,7 +13580,7 @@ static int perf_event_init_context(struct task_struct *child, int ctxn,
 					 child, ctxn, clone_flags,
 					 &inherited_all);
 		if (ret)
-			goto out_unlock;
+			break;
 	}
 
 	raw_spin_lock_irqsave(&parent_ctx->lock, flags);
