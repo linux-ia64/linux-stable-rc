@@ -6108,7 +6108,7 @@ int ext4_ext_replay_set_iblocks(struct inode *inode)
 		map.m_len = end - cur;
 		ret = ext4_map_blocks(NULL, inode, &map, 0);
 		if (ret < 0)
-			break;
+			return ret;
 		if (ret > 0)
 			numblks += ret;
 		cur = cur + map.m_len;
@@ -6124,16 +6124,16 @@ int ext4_ext_replay_set_iblocks(struct inode *inode)
 	cur = 0;
 	ret = skip_hole(inode, &cur);
 	if (ret < 0)
-		goto out;
+		return ret;
 	path = ext4_find_extent(inode, cur, NULL, 0);
 	if (IS_ERR(path))
-		goto out;
+		return PTR_ERR(path);
 	numblks += path->p_depth;
 	ext4_free_ext_path(path);
 	while (cur < end) {
 		path = ext4_find_extent(inode, cur, NULL, 0);
 		if (IS_ERR(path))
-			break;
+			return PTR_ERR(path);
 		ex = path[path->p_depth].p_ext;
 		if (!ex) {
 			ext4_free_ext_path(path);
@@ -6144,12 +6144,12 @@ int ext4_ext_replay_set_iblocks(struct inode *inode)
 		ret = skip_hole(inode, &cur);
 		if (ret < 0) {
 			ext4_free_ext_path(path);
-			break;
+			return ret;
 		}
 		path2 = ext4_find_extent(inode, cur, NULL, 0);
 		if (IS_ERR(path2)) {
 			ext4_free_ext_path(path);
-			break;
+			return PTR_ERR(path2);
 		}
 		for (i = 0; i <= max(path->p_depth, path2->p_depth); i++) {
 			cmp1 = cmp2 = 0;
