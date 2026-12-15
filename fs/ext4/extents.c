@@ -6202,22 +6202,28 @@ int ext4_ext_clear_bb(struct inode *inode)
 		map.m_len = end - cur;
 		ret = ext4_map_blocks(NULL, inode, &map, 0);
 		if (ret < 0)
-			break;
+			return ret;
 		if (ret > 0) {
 			path = ext4_find_extent(inode, map.m_lblk, NULL, 0);
-			if (!IS_ERR_OR_NULL(path)) {
-				for (j = 0; j < path->p_depth; j++) {
-
-					ext4_mb_mark_bb(inode->i_sb,
-							path[j].p_block, 1, 0);
-					ext4_fc_record_regions(inode->i_sb, inode->i_ino,
-							0, path[j].p_block, 1, 1);
+			if (IS_ERR(path))
+				return PTR_ERR(path);
+			for (j = 0; j < path->p_depth; j++) {
+				ext4_mb_mark_bb(inode->i_sb,
+						path[j].p_block, 1, 0);
+				ret = ext4_fc_record_regions(inode->i_sb,
+							     inode->i_ino, 0,
+							     path[j].p_block, 1, 1);
+				if (ret) {
+					ext4_free_ext_path(path);
+					return ret;
 				}
-				ext4_free_ext_path(path);
 			}
+			ext4_free_ext_path(path);
 			ext4_mb_mark_bb(inode->i_sb, map.m_pblk, map.m_len, 0);
-			ext4_fc_record_regions(inode->i_sb, inode->i_ino,
-					map.m_lblk, map.m_pblk, map.m_len, 1);
+			ret = ext4_fc_record_regions(inode->i_sb, inode->i_ino,
+						     map.m_lblk, map.m_pblk, map.m_len, 1);
+			if (ret)
+				return ret;
 		}
 		cur = cur + map.m_len;
 	}
