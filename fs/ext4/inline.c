@@ -2038,8 +2038,12 @@ int ext4_inline_data_truncate(struct inode *inode, int *has_inline)
 		 * behind stale delayed allocated extent entries
 		 */
 		if (!ext4_test_inode_state(inode, EXT4_STATE_MAY_INLINE_DATA)) {
+			ext4_lblk_t lblk = round_up(i_size, i_blocksize(inode))
+					   >> inode->i_blkbits;
+
 retry:
-			err = ext4_es_remove_extent(inode, 0, EXT_MAX_BLOCKS);
+			err = ext4_es_remove_extent(inode, lblk,
+						    EXT_MAX_BLOCKS - lblk);
 			if (err == -ENOMEM) {
 				memalloc_retry_wait(GFP_ATOMIC);
 				goto retry;
