@@ -570,7 +570,8 @@ DEFINE_CLASS(_gpiochip_for_each_data,
 #define for_each_hwgpio(_chip, _i, _label) \
 	for (CLASS(_gpiochip_for_each_data, _data)(&_label, &_i); \
 	     *_data.i < _chip->ngpio; \
-	     (*_data.i)++, kfree(*(_data.label)), *_data.label = NULL) \
+	     (*_data.i)++, kfree(IS_ERR(*(_data.label)) ? NULL : *(_data.label)), \
+	     *_data.label = NULL) \
 		if (IS_ERR(*_data.label = \
 			gpiochip_dup_line_label(_chip, *_data.i))) {} \
 		else
@@ -586,7 +587,9 @@ DEFINE_CLASS(_gpiochip_for_each_data,
 #define for_each_requested_gpio_in_range(_chip, _i, _base, _size, _label)		\
 	for (CLASS(_gpiochip_for_each_data, _data)(&_label, &_i);			\
 	     *_data.i < _size;								\
-	     (*_data.i)++, kfree(*(_data.label)), *_data.label = NULL)			\
+	     (*_data.i)++,								\
+	     kfree(IS_ERR(*(_data.label)) ? NULL : *(_data.label)),			\
+	     *_data.label = NULL)							\
 		if ((*_data.label =							\
 			gpiochip_dup_line_label(_chip, _base + *_data.i)) == NULL) {}	\
 		else if (IS_ERR(*_data.label)) {}					\
