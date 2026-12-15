@@ -1062,6 +1062,7 @@ static void kfd_process_destroy_pdds(struct kfd_process *p)
 		}
 
 		mutex_destroy(&pdd->doorbell_mutex);
+		kfree(pdd->vm_fault_exc_data);
 		kfree(pdd);
 		p->pdds[i] = NULL;
 	}
