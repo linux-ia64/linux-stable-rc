@@ -393,6 +393,11 @@ static int protected_save_fpu_context(struct extctx_layout *extctx)
 	uint64_t __user *fcc	= &fpu_ctx->fcc;
 	uint32_t __user *fcsr	= &fpu_ctx->fcsr;
 
+	err |= __put_user(FPU_CTX_MAGIC, &info->magic);
+	err |= __put_user(extctx->fpu.size, &info->size);
+	if (err)
+		return err;
+
 	while (1) {
 		lock_fpu_owner();
 		if (is_fpu_owner())
@@ -400,10 +405,6 @@ static int protected_save_fpu_context(struct extctx_layout *extctx)
 		else
 			err = copy_fpu_to_sigcontext(fpu_ctx);
 		unlock_fpu_owner();
-
-		err |= __put_user(FPU_CTX_MAGIC, &info->magic);
-		err |= __put_user(extctx->fpu.size, &info->size);
-
 		if (likely(!err))
 			break;
 		/* Touch the FPU context and try again */
@@ -462,6 +463,11 @@ static int protected_save_lsx_context(struct extctx_layout *extctx)
 	uint64_t __user *fcc	= &lsx_ctx->fcc;
 	uint32_t __user *fcsr	= &lsx_ctx->fcsr;
 
+	err |= __put_user(LSX_CTX_MAGIC, &info->magic);
+	err |= __put_user(extctx->lsx.size, &info->size);
+	if (err)
+		return err;
+
 	while (1) {
 		lock_fpu_owner();
 		if (is_lsx_enabled())
@@ -472,10 +478,6 @@ static int protected_save_lsx_context(struct extctx_layout *extctx)
 			err = copy_lsx_to_sigcontext(lsx_ctx);
 		}
 		unlock_fpu_owner();
-
-		err |= __put_user(LSX_CTX_MAGIC, &info->magic);
-		err |= __put_user(extctx->lsx.size, &info->size);
-
 		if (likely(!err))
 			break;
 		/* Touch the LSX context and try again */
@@ -538,6 +540,11 @@ static int protected_save_lasx_context(struct extctx_layout *extctx)
 	uint64_t __user *fcc	= &lasx_ctx->fcc;
 	uint32_t __user *fcsr	= &lasx_ctx->fcsr;
 
+	err |= __put_user(LASX_CTX_MAGIC, &info->magic);
+	err |= __put_user(extctx->lasx.size, &info->size);
+	if (err)
+		return err;
+
 	while (1) {
 		lock_fpu_owner();
 		if (is_lasx_enabled())
@@ -550,10 +557,6 @@ static int protected_save_lasx_context(struct extctx_layout *extctx)
 			err = copy_lasx_to_sigcontext(lasx_ctx);
 		}
 		unlock_fpu_owner();
-
-		err |= __put_user(LASX_CTX_MAGIC, &info->magic);
-		err |= __put_user(extctx->lasx.size, &info->size);
-
 		if (likely(!err))
 			break;
 		/* Touch the LASX context and try again */
@@ -619,6 +622,11 @@ static int protected_save_lbt_context(struct extctx_layout *extctx)
 	uint64_t __user *regs	= (uint64_t *)&lbt_ctx->regs;
 	uint32_t __user *eflags	= (uint32_t *)&lbt_ctx->eflags;
 
+	err |= __put_user(LBT_CTX_MAGIC, &info->magic);
+	err |= __put_user(extctx->lbt.size, &info->size);
+	if (err)
+		return err;
+
 	while (1) {
 		lock_lbt_owner();
 		if (is_lbt_owner())
@@ -630,10 +638,6 @@ static int protected_save_lbt_context(struct extctx_layout *extctx)
 		else
 			err |= copy_ftop_to_sigcontext(lbt_ctx);
 		unlock_lbt_owner();
-
-		err |= __put_user(LBT_CTX_MAGIC, &info->magic);
-		err |= __put_user(extctx->lbt.size, &info->size);
-
 		if (likely(!err))
 			break;
 		/* Touch the LBT context and try again */
