@@ -2430,6 +2430,8 @@ static void xe_vma_op_unwind(struct xe_vm *vm, struct xe_vma_op *op,
 			     bool post_commit, bool prev_post_commit,
 			     bool next_post_commit)
 {
+	struct xe_vma *vma = NULL;
+
 	lockdep_assert_held_write(&vm->lock);
 
 	switch (op->base.op) {
@@ -2440,21 +2442,10 @@ static void xe_vma_op_unwind(struct xe_vm *vm, struct xe_vma_op *op,
 		}
 		break;
 	case DRM_GPUVA_OP_UNMAP:
-	{
-		struct xe_vma *vma = gpuva_to_vma(op->base.unmap.va);
-
-		if (vma) {
-			down_read(&vm->userptr.notifier_lock);
-			vma->gpuva.flags &= ~XE_VMA_DESTROYED;
-			up_read(&vm->userptr.notifier_lock);
-			if (post_commit)
-				xe_vm_insert_vma(vm, vma);
-		}
+		vma = gpuva_to_vma(op->base.unmap.va);
 		break;
-	}
 	case DRM_GPUVA_OP_REMAP:
-	{
-		struct xe_vma *vma = gpuva_to_vma(op->base.remap.unmap->va);
+		vma = gpuva_to_vma(op->base.remap.unmap->va);
 
 		if (op->remap.prev) {
 			prep_vma_destroy(vm, op->remap.prev, prev_post_commit);
@@ -2464,32 +2455,43 @@ static void xe_vma_op_unwind(struct xe_vm *vm, struct xe_vma_op *op,
 			prep_vma_destroy(vm, op->remap.next, next_post_commit);
 			xe_vma_destroy_unlocked(op->remap.next);
 		}
-		if (vma) {
-			down_read(&vm->userptr.notifier_lock);
-			vma->gpuva.flags &= ~XE_VMA_DESTROYED;
-			up_read(&vm->userptr.notifier_lock);
-			if (post_commit) {
-				/*
-				 * Restore the old va range, in case of the
-				 * prev/next skip optimisation. Otherwise what
-				 * we re-insert here could be smaller than the
-				 * original range.
-				 */
-				op->base.remap.unmap->va->va.addr =
-					op->remap.old_start;
-				op->base.remap.unmap->va->va.range =
-					op->remap.old_range;
-				xe_vm_insert_vma(vm, vma);
-			}
+		if (vma && post_commit) {
+			/*
+			 * Restore the old va range, in case of the
+			 * prev/next skip optimisation. Otherwise what
+			 * we re-insert here could be smaller than the
+			 * original range.
+			 */
+			op->base.remap.unmap->va->va.addr =
+				op->remap.old_start;
+			op->base.remap.unmap->va->va.range =
+				op->remap.old_range;
 		}
 		break;
-	}
 	case DRM_GPUVA_OP_PREFETCH:
 		/* Nothing to do */
 		break;
 	default:
 		drm_warn(&vm->xe->drm, "NOT POSSIBLE");
 	}
+
+	if (!vma)
+		return;
+
+	down_read(&vm->userptr.notifier_lock);
+	vma->gpuva.flags &= ~XE_VMA_DESTROYED;
+	if (!xe_vm_in_fault_mode(vm) && xe_vma_is_userptr(vma) &&
+	    xe_vma_userptr_check_repin(to_userptr_vma(vma))) {
+		struct xe_userptr_vma *uvma = to_userptr_vma(vma);
+
+		spin_lock(&vm->userptr.invalidated_lock);
+		list_move_tail(&uvma->userptr.invalidate_link,
+			       &vm->userptr.invalidated);
+		spin_unlock(&vm->userptr.invalidated_lock);
+	}
+	up_read(&vm->userptr.notifier_lock);
+	if (post_commit)
+		xe_vm_insert_vma(vm, vma);
 }
 
 static void vm_bind_ioctl_ops_unwind(struct xe_vm *vm,
