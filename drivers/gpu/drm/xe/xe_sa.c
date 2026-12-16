@@ -80,7 +80,7 @@ struct xe_sa_manager *xe_sa_bo_manager_init(struct xe_tile *tile, u32 size, u32 
 }
 
 struct drm_suballoc *xe_sa_bo_new(struct xe_sa_manager *sa_manager,
-				  unsigned int size)
+				  unsigned int size, bool intr)
 {
 	/*
 	 * BB to large, return -ENOBUFS indicating user should split
@@ -89,7 +89,7 @@ struct drm_suballoc *xe_sa_bo_new(struct xe_sa_manager *sa_manager,
 	if (size > sa_manager->base.size)
 		return ERR_PTR(-ENOBUFS);
 
-	return drm_suballoc_new(&sa_manager->base, size, GFP_KERNEL, true, 0);
+	return drm_suballoc_new(&sa_manager->base, size, GFP_KERNEL, intr, 0);
 }
 
 void xe_sa_bo_flush_write(struct drm_suballoc *sa_bo)
