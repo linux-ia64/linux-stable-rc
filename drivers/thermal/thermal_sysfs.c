@@ -268,6 +268,8 @@ sustainable_power_show(struct device *dev, struct device_attribute *devattr,
 {
 	struct thermal_zone_device *tz = to_thermal_zone(dev);
 
+	guard(mutex)(&tz->lock);
+
 	if (tz->tzp)
 		return sprintf(buf, "%u\n", tz->tzp->sustainable_power);
 	else
@@ -280,6 +282,8 @@ sustainable_power_store(struct device *dev, struct device_attribute *devattr,
 {
 	struct thermal_zone_device *tz = to_thermal_zone(dev);
 	u32 sustainable_power;
+
+	guard(mutex)(&tz->lock);
 
 	if (!tz->tzp)
 		return -EIO;
@@ -299,6 +303,8 @@ sustainable_power_store(struct device *dev, struct device_attribute *devattr,
 	{								\
 	struct thermal_zone_device *tz = to_thermal_zone(dev);		\
 									\
+	guard(mutex)(&tz->lock);					\
+									\
 	if (tz->tzp)							\
 		return sprintf(buf, "%d\n", tz->tzp->name);		\
 	else								\
@@ -311,6 +317,8 @@ sustainable_power_store(struct device *dev, struct device_attribute *devattr,
 	{								\
 		struct thermal_zone_device *tz = to_thermal_zone(dev);	\
 		s32 value;						\
+									\
+		guard(mutex)(&tz->lock);				\
 									\
 		if (!tz->tzp)						\
 			return -EIO;					\
