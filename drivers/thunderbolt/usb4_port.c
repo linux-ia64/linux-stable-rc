@@ -277,11 +277,12 @@ struct usb4_port *usb4_port_device_add(struct tb_port *port)
 	}
 
 	if (dev_fwnode(&usb4->dev)) {
+		/* The port works fine without the component, so don't fail here */
 		ret = component_add(&usb4->dev, &connector_ops);
-		if (ret) {
-			dev_err(&usb4->dev, "failed to add component\n");
-			device_unregister(&usb4->dev);
-		}
+		if (ret)
+			dev_err(&usb4->dev, "failed to add component: %d\n", ret);
+		else
+			usb4->component_added = true;
 	}
 
 	pm_runtime_no_callbacks(&usb4->dev);
@@ -303,7 +304,7 @@ struct usb4_port *usb4_port_device_add(struct tb_port *port)
  */
 void usb4_port_device_remove(struct usb4_port *usb4)
 {
-	if (dev_fwnode(&usb4->dev))
+	if (usb4->component_added)
 		component_del(&usb4->dev, &connector_ops);
 	device_unregister(&usb4->dev);
 }
