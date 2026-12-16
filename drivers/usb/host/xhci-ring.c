@@ -2888,6 +2888,7 @@ static int handle_tx_event(struct xhci_hcd *xhci,
 		ep_ring->deq_seg = td->last_trb_seg;
 		inc_deq(xhci, ep_ring);
 		xhci_td_cleanup(xhci, td, ep_ring, td->status);
+		td = NULL;
 	}
 
 	/* Missed TDs will be skipped on the next event */
