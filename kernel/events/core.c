@@ -11427,6 +11427,8 @@ static struct lock_class_key cpuctx_lock;
 
 int perf_pmu_register(struct pmu *pmu, const char *name, int type)
 {
+	static int hw_context_taken;
+	struct perf_cpu_context __percpu *new_context = NULL;
 	int cpu, ret, max = PERF_TYPE_MAX;
 
 	mutex_lock(&pmus_lock);
@@ -11454,16 +11456,8 @@ int perf_pmu_register(struct pmu *pmu, const char *name, int type)
 	}
 	pmu->type = type;
 
-	if (pmu_bus_running) {
-		ret = pmu_dev_alloc(pmu);
-		if (ret)
-			goto free_idr;
-	}
-
 skip_type:
 	if (pmu->task_ctx_nr == perf_hw_context) {
-		static int hw_context_taken = 0;
-
 		/*
 		 * Other than systems with heterogeneous CPUs, it never makes
 		 * sense for two PMUs to share perf_hw_context. PMUs which are
@@ -11472,8 +11466,6 @@ skip_type:
 		if (WARN_ON_ONCE(hw_context_taken &&
 		    !(pmu->capabilities & PERF_PMU_CAP_HETEROGENEOUS_CPUS)))
 			pmu->task_ctx_nr = perf_invalid_context;
-
-		hw_context_taken = 1;
 	}
 
 	pmu->pmu_cpu_context = find_pmu_context(pmu->task_ctx_nr);
@@ -11483,7 +11475,8 @@ skip_type:
 	ret = -ENOMEM;
 	pmu->pmu_cpu_context = alloc_percpu(struct perf_cpu_context);
 	if (!pmu->pmu_cpu_context)
-		goto free_dev;
+		goto free_idr;
+	new_context = pmu->pmu_cpu_context;
 
 	for_each_possible_cpu(cpu) {
 		struct perf_cpu_context *cpuctx;
@@ -11502,6 +11495,15 @@ skip_type:
 	}
 
 got_cpu_context:
+	if (pmu_bus_running && name) {
+		ret = pmu_dev_alloc(pmu);
+		if (ret)
+			goto free_context;
+	}
+
+	if (pmu->task_ctx_nr == perf_hw_context)
+		hw_context_taken = 1;
+
 	if (!pmu->start_txn) {
 		if (pmu->pmu_enable) {
 			/*
@@ -11547,12 +11549,15 @@ unlock:
 
 	return ret;
 
-free_dev:
-	device_del(pmu->dev);
-	put_device(pmu->dev);
+free_context:
+	if (new_context && pmu->task_ctx_nr != perf_sw_context) {
+		for_each_possible_cpu(cpu)
+			hrtimer_cancel(&per_cpu_ptr(new_context, cpu)->hrtimer);
+	}
+	free_percpu(new_context);
 
 free_idr:
-	if (pmu->type != PERF_TYPE_SOFTWARE)
+	if (name && pmu->type != PERF_TYPE_SOFTWARE)
 		idr_remove(&pmu_idr, pmu->type);
 
 free_pdc:
