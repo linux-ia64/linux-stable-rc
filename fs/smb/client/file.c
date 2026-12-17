@@ -3600,7 +3600,7 @@ cifs_resend_wdata(struct cifs_writedata *wdata, struct list_head *wdata_list,
 	unsigned int wsize;
 	struct cifs_credits credits;
 	int rc;
-	struct TCP_Server_Info *server = wdata->server;
+	struct TCP_Server_Info *server;
 
 	do {
 		if (wdata->cfile->invalidHandle) {
@@ -3611,6 +3611,12 @@ cifs_resend_wdata(struct cifs_writedata *wdata, struct list_head *wdata_list,
 				break;
 		}
 
+		/*
+		 * Pick the channel before taking credits, so that the credits
+		 * always come from the channel the write is sent on.
+		 */
+		server = cifs_pick_channel(tlink_tcon(wdata->cfile->tlink)->ses);
+		wdata->server = server;
 
 		/*
 		 * Wait for credits to resend this wdata.
