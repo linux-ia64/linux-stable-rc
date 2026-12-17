@@ -2089,10 +2089,17 @@ static bool nvme_update_disk_info(struct nvme_ns *ns, struct nvme_id_ns *id,
 	lim->io_min = phys_bs;
 	lim->io_opt = io_opt;
 	if ((ns->ctrl->quirks & NVME_QUIRK_DEALLOCATE_ZEROES) &&
-	    (ns->ctrl->oncs & NVME_CTRL_ONCS_DSM))
+	    (ns->ctrl->oncs & NVME_CTRL_ONCS_DSM)) {
 		lim->max_write_zeroes_sectors = UINT_MAX;
-	else
-		lim->max_write_zeroes_sectors = ns->ctrl->max_zeroes_sectors;
+	} else {
+		const size_t nlb_bytes =
+			sizeof_field(struct nvme_write_zeroes_cmd, length);
+		const u64 max_lbas = BIT_ULL(BYTES_TO_BITS(nlb_bytes));
+
+		lim->max_write_zeroes_sectors =
+			min_t(sector_t, ns->ctrl->max_zeroes_sectors,
+			      nvme_lba_to_sect(head, max_lbas));
+	}
 	nvme_config_discard(ns, lim);
 	return valid;
 }
