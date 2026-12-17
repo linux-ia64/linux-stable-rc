@@ -1935,6 +1935,7 @@ static void nvme_update_disk_info(struct gendisk *disk,
 		struct nvme_ns *ns, struct nvme_id_ns *id)
 {
 	sector_t capacity = nvme_lba_to_sect(ns, le64_to_cpu(id->nsze));
+	u32 max_zeroes_sectors = ns->ctrl->max_zeroes_sectors;
 	unsigned short bs = 1 << ns->lba_shift;
 	u32 atomic_bs, phys_bs, io_opt = 0;
 
@@ -1998,8 +1999,15 @@ static void nvme_update_disk_info(struct gendisk *disk,
 	set_capacity_and_notify(disk, capacity);
 
 	nvme_config_discard(disk, ns);
-	blk_queue_max_write_zeroes_sectors(disk->queue,
-					   ns->ctrl->max_zeroes_sectors);
+	if (!(ns->ctrl->quirks & NVME_QUIRK_DEALLOCATE_ZEROES)) {
+		const size_t nlb_bytes =
+			sizeof_field(struct nvme_write_zeroes_cmd, length);
+		const u64 max_lbas = BIT_ULL(BYTES_TO_BITS(nlb_bytes));
+
+		max_zeroes_sectors = min_t(sector_t, max_zeroes_sectors,
+					   nvme_lba_to_sect(ns, max_lbas));
+	}
+	blk_queue_max_write_zeroes_sectors(disk->queue, max_zeroes_sectors);
 }
 
 static bool nvme_ns_is_readonly(struct nvme_ns *ns, struct nvme_ns_info *info)
