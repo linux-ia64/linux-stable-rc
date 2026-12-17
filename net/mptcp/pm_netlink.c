@@ -783,17 +783,19 @@ static unsigned int fill_local_addresses_vec(struct mptcp_sock *msk,
 
 			__clear_bit(local.addr.id, msk->pm.id_avail_bitmap);
 
-			if (!mptcp_pm_addr_families_match(sk, &local.addr,
-							  remote))
-				continue;
-
 			if (mptcp_addresses_equal(&local.addr, &mpc_addr,
 						  local.addr.port))
 				continue;
 
+			/* Increment before checking families, similar to non C-flag */
+			msk->pm.local_addr_used++;
+
+			if (!mptcp_pm_addr_families_match(sk, &local.addr,
+							  remote))
+				continue;
+
 			addrs[i] = local.addr;
 
-			msk->pm.local_addr_used++;
 			msk->pm.subflows++;
 			i++;
 		}
