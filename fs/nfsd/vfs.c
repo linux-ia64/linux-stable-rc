@@ -1997,8 +1997,10 @@ nfsd_unlink(struct svc_rqst *rqstp, struct svc_fh *fhp, int type,
 	}
 	rinode = d_inode(rdentry);
 	err = fh_fill_pre_attrs(fhp);
-	if (err != nfs_ok)
+	if (err != nfs_ok) {
+		dput(rdentry);
 		goto out_unlock;
+	}
 
 	ihold(rinode);
 	if (!type)
