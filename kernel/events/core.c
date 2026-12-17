@@ -11720,16 +11720,10 @@ int perf_pmu_register(struct pmu *pmu, const char *name, int type)
 	pmu->type = type;
 	atomic_set(&pmu->exclusive_cnt, 0);
 
-	if (pmu_bus_running && !pmu->dev) {
-		ret = pmu_dev_alloc(pmu);
-		if (ret)
-			goto free_idr;
-	}
-
 	ret = -ENOMEM;
 	pmu->cpu_pmu_context = alloc_percpu(struct perf_cpu_pmu_context);
 	if (!pmu->cpu_pmu_context)
-		goto free_dev;
+		goto free_idr;
 
 	for_each_possible_cpu(cpu) {
 		struct perf_cpu_pmu_context *cpc;
@@ -11737,6 +11731,12 @@ int perf_pmu_register(struct pmu *pmu, const char *name, int type)
 		cpc = per_cpu_ptr(pmu->cpu_pmu_context, cpu);
 		__perf_init_event_pmu_context(&cpc->epc, pmu);
 		__perf_mux_hrtimer_init(cpc, cpu);
+	}
+
+	if (pmu_bus_running && !pmu->dev) {
+		ret = pmu_dev_alloc(pmu);
+		if (ret)
+			goto free_context;
 	}
 
 	if (!pmu->start_txn) {
@@ -11770,8 +11770,9 @@ int perf_pmu_register(struct pmu *pmu, const char *name, int type)
 	/*
 	 * Now that the PMU is complete, make it visible to perf_try_init_event().
 	 */
+	ret = -ENOMEM;
 	if (!idr_cmpxchg(&pmu_idr, pmu->type, NULL, pmu))
-		goto free_context;
+		goto free_dev;
 	list_add_rcu(&pmu->entry, &pmus);
 
 	ret = 0;
@@ -11780,14 +11781,14 @@ unlock:
 
 	return ret;
 
-free_context:
-	free_percpu(pmu->cpu_pmu_context);
-
 free_dev:
 	if (pmu->dev && pmu->dev != PMU_NULL_DEV) {
 		device_del(pmu->dev);
 		put_device(pmu->dev);
 	}
+
+free_context:
+	free_pmu_context(pmu);
 
 free_idr:
 	idr_remove(&pmu_idr, pmu->type);
