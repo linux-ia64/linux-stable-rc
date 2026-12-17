@@ -6370,7 +6370,7 @@ static int perf_mmap(struct file *file, struct vm_area_struct *vma)
 		if (aux_offset < perf_data_size(rb) + PAGE_SIZE)
 			goto aux_unlock;
 
-		if (aux_offset != vma->vm_pgoff << PAGE_SHIFT)
+		if (aux_offset != (u64)vma->vm_pgoff << PAGE_SHIFT)
 			goto aux_unlock;
 
 		/* already mapped with a different offset */
