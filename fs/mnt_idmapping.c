@@ -271,3 +271,44 @@ void mnt_idmap_put(struct mnt_idmap *idmap)
 		kfree(idmap);
 	}
 }
+
+static bool uid_gid_map_equal(const struct uid_gid_map *a,
+			      const struct uid_gid_map *b)
+{
+	u32 nr_extents = READ_ONCE(a->nr_extents);
+
+	/* Empty maps in different user namespaces can still diverge. */
+	if (!nr_extents || nr_extents != READ_ONCE(b->nr_extents))
+		return false;
+	/* Pairs with smp_wmb() in map_write(). */
+	smp_rmb();
+
+	if (nr_extents <= UID_GID_MAP_MAX_BASE_EXTENTS)
+		return !memcmp(a->extent, b->extent,
+			       nr_extents * sizeof(a->extent[0]));
+	return !memcmp(a->forward, b->forward,
+		       nr_extents * sizeof(a->forward[0]));
+}
+
+/**
+ * mnt_idmap_equal - check whether two idmappings map the same ids
+ * @a: the first idmapping
+ * @b: the second idmapping
+ *
+ * Separate mount_setattr() calls allocate different idmapping objects
+ * even for the same user namespace.  Compare the mappings themselves.
+ *
+ * Return: true if @a and @b map the same ids, false otherwise.
+ */
+bool mnt_idmap_equal(const struct mnt_idmap *a, const struct mnt_idmap *b)
+{
+	if (a == b)
+		return true;
+	if (a == &nop_mnt_idmap || b == &nop_mnt_idmap)
+		return false;
+	if (a->owner == b->owner)
+		return true;
+	return uid_gid_map_equal(&a->owner->uid_map, &b->owner->uid_map) &&
+	       uid_gid_map_equal(&a->owner->gid_map, &b->owner->gid_map);
+}
+EXPORT_SYMBOL_GPL(mnt_idmap_equal);
