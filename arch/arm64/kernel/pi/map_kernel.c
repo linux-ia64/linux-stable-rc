@@ -189,7 +189,6 @@ static void __init remap_idmap_for_lpa2(void)
 
 	create_init_idmap(init_idmap_pg_dir, mask);
 	dsb(ishst);
-	isb();
 
 	/* switch back to the updated initial ID map */
 	set_ttbr0_for_lpa2((u64)init_idmap_pg_dir);
@@ -212,6 +211,7 @@ static void __init map_fdt(u64 fdt)
 		  fdt, PAGE_KERNEL, IDMAP_ROOT_LEVEL,
 		  (pte_t *)init_idmap_pg_dir, false, 0);
 	dsb(ishst);
+	isb();
 }
 
 asmlinkage void __init early_map_kernel(u64 boot_status, void *fdt)
