@@ -414,14 +414,14 @@ void mlx5_devcom_comp_unlock(struct mlx5_devcom_comp_dev *devcom)
 
 void mlx5_devcom_comp_read_lock(struct mlx5_devcom_comp_dev *devcom)
 {
-	if (!devcom)
+	if (IS_ERR_OR_NULL(devcom))
 		return;
 	down_read(&devcom->comp->sem);
 }
 
 void mlx5_devcom_comp_read_unlock(struct mlx5_devcom_comp_dev *devcom)
 {
-	if (!devcom)
+	if (IS_ERR_OR_NULL(devcom))
 		return;
 	up_read(&devcom->comp->sem);
 }
