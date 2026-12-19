@@ -345,6 +345,16 @@ static int gpiochip_find_base_unlocked(u16 ngpio)
 	}
 }
 
+/*
+ * -ENOTSUPP is a kernel-internal error code that must not reach user-space.
+ * Some drivers return it from their callbacks so convert it to -EOPNOTSUPP.
+ */
+#define gpiochip_sanitize_errno(ret)			\
+({							\
+	int __ret = (ret);				\
+	__ret == -ENOTSUPP ? -EOPNOTSUPP : __ret;	\
+})
+
 /**
  * gpiod_get_direction - return the current direction of a GPIO
  * @desc:	GPIO to get the direction of
@@ -387,7 +397,7 @@ int gpiod_get_direction(struct gpio_desc *desc)
 
 	ret = guard.gc->get_direction(guard.gc, offset);
 	if (ret < 0)
-		return ret;
+		return gpiochip_sanitize_errno(ret);
 
 	/*
 	 * GPIO_LINE_DIRECTION_IN or other positive,
@@ -2748,6 +2758,7 @@ int gpiod_direction_input(struct gpio_desc *desc)
 	if (guard.gc->direction_input) {
 		ret = guard.gc->direction_input(guard.gc,
 						gpio_chip_hwgpio(desc));
+		ret = gpiochip_sanitize_errno(ret);
 	} else if (guard.gc->get_direction &&
 		  (guard.gc->get_direction(guard.gc,
 					   gpio_chip_hwgpio(desc)) != 1)) {
@@ -2781,7 +2792,7 @@ static int gpiochip_set(struct gpio_chip *gc, unsigned int offset, int value)
 		if (ret > 0)
 			ret = -EBADE;
 
-		return ret;
+		return gpiochip_sanitize_errno(ret);
 	}
 
 	gc->set(gc, offset, value);
@@ -2811,6 +2822,7 @@ static int gpiod_direction_output_raw_commit(struct gpio_desc *desc, int value)
 	if (guard.gc->direction_output) {
 		ret = guard.gc->direction_output(guard.gc,
 						 gpio_chip_hwgpio(desc), val);
+		ret = gpiochip_sanitize_errno(ret);
 	} else {
 		/* Check that we are in output mode if we can */
 		if (guard.gc->get_direction &&
@@ -3088,7 +3100,10 @@ EXPORT_SYMBOL_GPL(gpiod_toggle_active_low);
 
 static int gpio_chip_get_value(struct gpio_chip *gc, const struct gpio_desc *desc)
 {
-	return gc->get ? gc->get(gc, gpio_chip_hwgpio(desc)) : -EIO;
+	if (!gc->get)
+		return -EIO;
+
+	return gpiochip_sanitize_errno(gc->get(gc, gpio_chip_hwgpio(desc)));
 }
 
 /* I/O calls are only valid after configuration completed; the relevant
@@ -3140,14 +3155,14 @@ static int gpio_chip_get_multiple(struct gpio_chip *gc,
 	lockdep_assert_held(&gc->gpiodev->srcu);
 
 	if (gc->get_multiple)
-		return gc->get_multiple(gc, mask, bits);
+		return gpiochip_sanitize_errno(gc->get_multiple(gc, mask, bits));
 	if (gc->get) {
 		int i, value;
 
 		for_each_set_bit(i, mask, gc->ngpio) {
 			value = gc->get(gc, i);
 			if (value < 0)
-				return value;
+				return gpiochip_sanitize_errno(value);
 			__assign_bit(i, bits, value);
 		}
 		return 0;
@@ -3433,6 +3448,7 @@ static int gpio_set_open_drain_value_commit(struct gpio_desc *desc, bool value)
 		if (!ret)
 			set_bit(FLAG_IS_OUT, &desc->flags);
 	}
+	ret = gpiochip_sanitize_errno(ret);
 	trace_gpio_direction(desc_to_gpio(desc), value, ret);
 	if (ret < 0)
 		gpiod_err(desc,
@@ -3462,6 +3478,7 @@ static int gpio_set_open_source_value_commit(struct gpio_desc *desc, bool value)
 	} else {
 		ret = guard.gc->direction_input(guard.gc, offset);
 	}
+	ret = gpiochip_sanitize_errno(ret);
 	trace_gpio_direction(desc_to_gpio(desc), !value, ret);
 	if (ret < 0)
 		gpiod_err(desc,
@@ -3510,7 +3527,7 @@ static int gpiochip_set_multiple(struct gpio_chip *gc,
 		if (ret > 0)
 			ret = -EBADE;
 
-		return ret;
+		return gpiochip_sanitize_errno(ret);
 	}
 
 	if (gc->set_multiple) {
