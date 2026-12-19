@@ -554,8 +554,10 @@ static struct attribute *hwmon_genattr(const void *drvdata,
 	hattr->ops = ops;
 
 	dattr = &hattr->dev_attr;
-	dattr->show = is_string ? hwmon_attr_show_string : hwmon_attr_show;
-	dattr->store = hwmon_attr_store;
+	if (mode & 0444)
+		dattr->show = is_string ? hwmon_attr_show_string : hwmon_attr_show;
+	if (mode & 0222)
+		dattr->store = hwmon_attr_store;
 
 	a = &dattr->attr;
 	sysfs_attr_init(a);
