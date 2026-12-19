@@ -535,6 +535,8 @@ static int max6639_probe(struct i2c_client *client)
 	if (!data)
 		return -ENOMEM;
 
+	i2c_set_clientdata(client, data);
+
 	data->client = client;
 
 	data->reg = devm_regulator_get_optional(dev, "fan");
