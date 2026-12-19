@@ -293,9 +293,10 @@ int gpiod_get_direction(struct gpio_desc *desc)
 	if (!gc->get_direction)
 		return -ENOTSUPP;
 
+	/* Translate the kernel-internal -ENOTSUPP returned by some drivers. */
 	ret = gc->get_direction(gc, offset);
 	if (ret < 0)
-		return ret;
+		return ret == -ENOTSUPP ? -EOPNOTSUPP : ret;
 
 	/* GPIOF_DIR_IN or other positive, otherwise GPIOF_DIR_OUT */
 	if (ret > 0)
@@ -2543,6 +2544,8 @@ int gpiod_direction_input(struct gpio_desc *desc)
 	 */
 	if (gc->direction_input) {
 		ret = gc->direction_input(gc, gpio_chip_hwgpio(desc));
+		if (ret == -ENOTSUPP)
+			ret = -EOPNOTSUPP;
 	} else if (gc->get_direction &&
 		  (gc->get_direction(gc, gpio_chip_hwgpio(desc)) != 1)) {
 		gpiod_warn(desc,
@@ -2581,6 +2584,8 @@ static int gpiod_direction_output_raw_commit(struct gpio_desc *desc, int value)
 
 	if (gc->direction_output) {
 		ret = gc->direction_output(gc, gpio_chip_hwgpio(desc), val);
+		if (ret == -ENOTSUPP)
+			ret = -EOPNOTSUPP;
 	} else {
 		/* Check that we are in output mode if we can */
 		if (gc->get_direction &&
@@ -2841,7 +2846,9 @@ EXPORT_SYMBOL_GPL(gpiod_toggle_active_low);
 
 static int gpio_chip_get_value(struct gpio_chip *gc, const struct gpio_desc *desc)
 {
-	return gc->get ? gc->get(gc, gpio_chip_hwgpio(desc)) : -EIO;
+	int ret = gc->get ? gc->get(gc, gpio_chip_hwgpio(desc)) : -EIO;
+
+	return ret == -ENOTSUPP ? -EOPNOTSUPP : ret;
 }
 
 /* I/O calls are only valid after configuration completed; the relevant
@@ -2883,15 +2890,18 @@ static int gpio_chip_get_multiple(struct gpio_chip *gc,
 {
 	lockdep_assert_held(&gc->gpiodev->srcu);
 
-	if (gc->get_multiple)
-		return gc->get_multiple(gc, mask, bits);
+	if (gc->get_multiple) {
+		int ret = gc->get_multiple(gc, mask, bits);
+
+		return ret == -ENOTSUPP ? -EOPNOTSUPP : ret;
+	}
 	if (gc->get) {
 		int i, value;
 
 		for_each_set_bit(i, mask, gc->ngpio) {
 			value = gc->get(gc, i);
 			if (value < 0)
-				return value;
+				return value == -ENOTSUPP ? -EOPNOTSUPP : value;
 			__assign_bit(i, bits, value);
 		}
 		return 0;
