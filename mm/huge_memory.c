@@ -211,7 +211,11 @@ static void put_huge_zero_page(void)
 
 struct page *mm_get_huge_zero_page(struct mm_struct *mm)
 {
-	if (test_bit(MMF_HUGE_ZERO_PAGE, &mm->flags))
+	/*
+	 * Paired with the full barrier of test_and_set_bit().
+	 * The flag implies huge_zero_page is visible.
+	 */
+	if (test_bit_acquire(MMF_HUGE_ZERO_PAGE, &mm->flags))
 		return READ_ONCE(huge_zero_page);
 
 	if (!get_huge_zero_page())
