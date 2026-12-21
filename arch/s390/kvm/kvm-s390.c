@@ -5066,7 +5066,7 @@ static int vcpu_post_run(struct kvm_vcpu *vcpu, int exit_reason)
 	return vcpu_post_run_handle_fault(vcpu);
 }
 
-int noinstr kvm_s390_enter_exit_sie(struct kvm_s390_sie_block *scb,
+int noinstr kvm_s390_enter_exit_sie(phys_addr_t sie_block_phys, struct kvm_s390_sie_block *scb,
 				    u64 *gprs, unsigned long gasce)
 {
 	int ret;
@@ -5082,7 +5082,7 @@ int noinstr kvm_s390_enter_exit_sie(struct kvm_s390_sie_block *scb,
 	 * use the low-level arch_local_irq_*() helpers to enable/disable IRQs.
 	 */
 	arch_local_irq_enable();
-	ret = sie64a(scb, gprs, gasce);
+	ret = __sie64a(sie_block_phys, scb, gprs, gasce);
 	arch_local_irq_disable();
 
 	guest_state_exit_irqoff();
@@ -5123,7 +5123,8 @@ static int __vcpu_run(struct kvm_vcpu *vcpu)
 		guest_timing_enter_irqoff();
 		__disable_cpu_timer_accounting(vcpu);
 
-		exit_reason = kvm_s390_enter_exit_sie(vcpu->arch.sie_block,
+		exit_reason = kvm_s390_enter_exit_sie(virt_to_phys(vcpu->arch.sie_block),
+						      vcpu->arch.sie_block,
 						      vcpu->run->s.regs.gprs,
 						      vcpu->arch.gmap->asce);
 
