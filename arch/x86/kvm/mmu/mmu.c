@@ -3641,8 +3641,9 @@ out_unlock:
 	return r;
 }
 
-static int mmu_first_shadow_root_alloc(struct kvm *kvm)
+static int mmu_first_shadow_root_alloc(struct kvm_vcpu *vcpu)
 {
+	struct kvm *kvm = vcpu->kvm;
 	struct kvm_memslots *slots;
 	struct kvm_memory_slot *slot;
 	int r = 0, i, bkt;
@@ -3654,7 +3655,12 @@ static int mmu_first_shadow_root_alloc(struct kvm *kvm)
 	if (kvm_shadow_root_allocated(kvm))
 		return 0;
 
-	mutex_lock(&kvm->slots_arch_lock);
+	kvm_vcpu_srcu_read_unlock(vcpu);
+
+	lockdep_assert_once(!debug_lockdep_rcu_enabled() ||
+			    !srcu_read_lock_held(&kvm->srcu));
+
+	mutex_lock(&kvm->slots_lock);
 
 	/* Recheck, under the lock, whether this is the first shadow root. */
 	if (kvm_shadow_root_allocated(kvm))
@@ -3698,7 +3704,8 @@ out_success:
 	smp_store_release(&kvm->arch.shadow_root_allocated, true);
 
 out_unlock:
-	mutex_unlock(&kvm->slots_arch_lock);
+	mutex_unlock(&kvm->slots_lock);
+	kvm_vcpu_srcu_read_lock(vcpu);
 	return r;
 }
 
@@ -3709,6 +3716,11 @@ static int mmu_alloc_shadow_roots(struct kvm_vcpu *vcpu)
 	gfn_t root_gfn, root_pgd;
 	int quadrant, i, r;
 	hpa_t root;
+
+	/* Memslots can change while mmu_first_shadow_root_alloc() drops SRCU. */
+	r = mmu_first_shadow_root_alloc(vcpu);
+	if (r)
+		return r;
 
 	root_pgd = kvm_mmu_get_guest_pgd(vcpu, mmu);
 	root_gfn = root_pgd >> PAGE_SHIFT;
@@ -3730,10 +3742,6 @@ static int mmu_alloc_shadow_roots(struct kvm_vcpu *vcpu)
 				return 1;
 		}
 	}
-
-	r = mmu_first_shadow_root_alloc(vcpu->kvm);
-	if (r)
-		return r;
 
 	write_lock(&vcpu->kvm->mmu_lock);
 	r = make_mmu_pages_available(vcpu);
