@@ -1312,7 +1312,7 @@ transparent_hugepage_adjust(struct kvm *kvm, struct kvm_memory_slot *memslot,
 		 */
 		*ipap &= PMD_MASK;
 		kvm_release_pfn_clean(pfn);
-		pfn &= ~(PTRS_PER_PMD - 1);
+		pfn = ALIGN_DOWN(pfn, PMD_SIZE >> PAGE_SHIFT);
 		get_page(pfn_to_page(pfn));
 		*pfnp = pfn;
 
