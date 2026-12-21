@@ -1462,6 +1462,9 @@ CIFSSMBRead(const unsigned int xid, struct cifs_io_parms *io_parms,
 		data_length += le16_to_cpu(pSMBr->DataLength);
 		*nbytes = data_length;
 
+		if (data_offset < sizeof(*pSMBr) - 4)
+			data_offset = sizeof(*pSMBr) - 4;
+
 		/*check that DataLength would not go beyond end of SMB */
 		if ((data_length > CIFSMaxBufSize)
 				|| (data_length > count)) {
@@ -1469,8 +1472,7 @@ CIFSSMBRead(const unsigned int xid, struct cifs_io_parms *io_parms,
 				 __func__, data_length, count);
 			rc = -EIO;
 			*nbytes = 0;
-		} else if (data_offset < sizeof(*pSMBr) - 4 ||
-			   (size_t)data_offset + 4 + data_length > rsp_iov.iov_len) {
+		} else if ((size_t)data_offset + 4 + data_length > rsp_iov.iov_len) {
 			/* check that the data lies within the received response */
 			/* (DataOffset is relative to Protocol, past the 4-byte length) */
 			cifs_dbg(FYI, "%s: bad data offset %u length %u for response of %zu\n",
