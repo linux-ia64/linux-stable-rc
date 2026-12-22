@@ -6768,10 +6768,10 @@ long follow_hugetlb_page(struct mm_struct *mm, struct vm_area_struct *vma,
 			 * pages must also be present. The ptl prevents the
 			 * head page and tail pages from being rearranged in
 			 * any way. So this page must be available at this
-			 * point, unless the page refcount overflowed:
+			 * point, unless the folio refcount limit was
+			 * reached:
 			 */
-			if (WARN_ON_ONCE(!try_grab_folio(pages[i], refs,
-							 flags))) {
+			if (!try_grab_folio(pages[i], refs, flags)) {
 				spin_unlock(ptl);
 				remainder = 0;
 				err = -ENOMEM;
@@ -7522,9 +7522,9 @@ retry:
 		 * huge pmd (head) page is present in the page tables. The ptl
 		 * prevents the head page and tail pages from being rearranged
 		 * in any way. So this page must be available at this point,
-		 * unless the page refcount overflowed:
+		 * unless the page refcount limit was reached:
 		 */
-		if (WARN_ON_ONCE(!try_grab_page(page, flags))) {
+		if (!try_grab_page(page, flags)) {
 			page = NULL;
 			goto out;
 		}
@@ -7562,7 +7562,7 @@ retry:
 	pte = huge_ptep_get((pte_t *)pud);
 	if (pte_present(pte)) {
 		page = pud_page(*pud) + ((address & ~PUD_MASK) >> PAGE_SHIFT);
-		if (WARN_ON_ONCE(!try_grab_page(page, flags))) {
+		if (!try_grab_page(page, flags)) {
 			page = NULL;
 			goto out;
 		}
