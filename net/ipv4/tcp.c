@@ -1026,7 +1026,8 @@ new_segment:
 	if (can_coalesce) {
 		skb_frag_size_add(&skb_shinfo(skb)->frags[i - 1], copy);
 	} else {
-		get_page(page);
+		if (!try_get_page(page))
+			return ERR_PTR(-EFAULT);
 		skb_fill_page_desc_noacc(skb, i, page, offset, copy);
 	}
 
@@ -1085,6 +1086,10 @@ ssize_t do_tcp_sendpages(struct sock *sk, struct page *page, int offset,
 		size_t copy = size;
 
 		skb = tcp_build_frag(sk, size_goal, flags, page, offset, &copy);
+		if (IS_ERR(skb)) {
+			err = PTR_ERR(skb);
+			goto do_error;
+		}
 		if (!skb)
 			goto wait_for_space;
 

@@ -2376,7 +2376,12 @@ alloc_skb:
 		newskb = NULL;
 	}
 
-	if (skb_append_pagefrags(skb, page, offset, size)) {
+	err = skb_append_pagefrags(skb, page, offset, size);
+	if (err == -EFAULT) {
+		/* Folio refcount limit: a new skb cannot help. */
+		spin_unlock(&other->sk_receive_queue.lock);
+		goto err_state_unlock;
+	} else if (err) {
 		tail = skb;
 		goto alloc_skb;
 	}
