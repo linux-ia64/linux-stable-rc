@@ -259,7 +259,6 @@ static void push_page(struct pipe_inode_info *pipe, struct page *page,
 		.offset = offset,
 		.len = size
 	};
-	get_page(page);
 }
 
 static inline int last_offset(const struct pipe_buffer *buf)
@@ -327,6 +326,10 @@ static size_t copy_page_to_iter_pipe(struct page *page, size_t offset, size_t by
 		}
 	}
 	if (pipe_full(pipe->head, pipe->tail, pipe->max_usage))
+		return 0;
+
+	/* The pipe buffer's reference: checked, refuses at the folio limit. */
+	if (!folio_get_checked(page_folio(page)))
 		return 0;
 
 	push_page(pipe, page, offset, bytes);
