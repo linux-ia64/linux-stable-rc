@@ -1149,12 +1149,19 @@ EXPORT_SYMBOL_GPL(do_tcp_sendpages);
 int tcp_sendpage_locked(struct sock *sk, struct page *page, int offset,
 			size_t size, int flags)
 {
+	int ret;
+
 	if (!(sk->sk_route_caps & NETIF_F_SG))
 		return sock_no_sendpage_locked(sk, page, offset, size, flags);
 
 	tcp_rate_check_app_limited(sk);  /* is sending application-limited? */
 
-	return do_tcp_sendpages(sk, page, offset, size, flags);
+	ret = do_tcp_sendpages(sk, page, offset, size, flags);
+	/* TLS offload needs the error to limit its own page references. */
+	if (ret == -EFAULT && !(flags & MSG_SENDPAGE_DECRYPTED))
+		return sock_no_sendpage_locked(sk, page, offset, size, flags);
+
+	return ret;
 }
 EXPORT_SYMBOL_GPL(tcp_sendpage_locked);
 
