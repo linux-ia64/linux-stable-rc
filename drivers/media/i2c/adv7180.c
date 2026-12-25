@@ -357,27 +357,32 @@ static inline struct adv7180_state *to_state(struct v4l2_subdev *sd)
 static int adv7180_querystd(struct v4l2_subdev *sd, v4l2_std_id *std)
 {
 	struct adv7180_state *state = to_state(sd);
-	int ret;
+	int err = mutex_lock_interruptible(&state->mutex);
+	if (err)
+		return err;
 
-	guard(mutex)(&state->mutex);
+	if (state->streaming) {
+		err = -EBUSY;
+		goto unlock;
+	}
 
-	/*
-	 * We can't sample the standard if the device is streaming as that would
-	 * interfere with the capture session as the VID_SEL reg is touched.
-	 */
-	if (state->streaming)
-		return -EBUSY;
+	err = adv7180_set_video_standard(state,
+			ADV7180_STD_AD_PAL_BG_NTSC_J_SECAM);
+	if (err)
+		goto unlock;
 
-	/* Set the standard to autodetect PAL B/G/H/I/D, NTSC J or SECAM */
-	ret = adv7180_set_video_standard(state,
-					 ADV7180_STD_AD_PAL_BG_NTSC_J_SECAM);
-	if (ret)
-		return ret;
-
-	/* Allow some time for the autodetection to run. */
 	msleep(100);
+	__adv7180_status(state, NULL, std);
 
-	return __adv7180_status(state, NULL, std);
+	err = v4l2_std_to_adv7180(state->curr_norm);
+	if (err < 0)
+		goto unlock;
+
+	err = adv7180_set_video_standard(state, err);
+
+unlock:
+	mutex_unlock(&state->mutex);
+	return err;
 }
 
 static int adv7180_s_routing(struct v4l2_subdev *sd, u32 input,
