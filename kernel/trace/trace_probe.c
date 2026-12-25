@@ -1772,7 +1772,8 @@ const char **traceprobe_expand_meta_args(int argc, const char *argv[],
 			/* Note: $argN starts from $arg1, so $arg0 is invalid. */
 			if (n == 0) {
 				trace_probe_log_err(0, BAD_ARG_NUM);
-				return ERR_PTR(-EINVAL);
+				ret = -EINVAL;
+				goto error;
 			}
 			ret = sprint_nth_btf_arg(n - 1, type, buf + used,
 						 bufsize - used, ctx);
