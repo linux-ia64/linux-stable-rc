@@ -133,7 +133,7 @@ u64 stable_page_flags(const struct page *page)
 		u |= 1 << KPF_MMAP;
 	if (is_anon) {
 		u |= 1 << KPF_ANON;
-		if (mapping & PAGE_MAPPING_KSM)
+		if ((mapping & PAGE_MAPPING_FLAGS) == PAGE_MAPPING_KSM)
 			u |= 1 << KPF_KSM;
 	}
 
